@@ -235,11 +235,50 @@
   var ALG = {
     oll1: [['十字（横一列から）', "F R U R' U' F'"], ['十字（L字から）', "F U R U' R' F'"]],
     oll2: [['スーン', "R U R' U R U2 R'"], ['逆スーン', "R U2 R' U' R U' R'"], ['H', "R U R' U R U' R' U R U2 R'"],
-      ['パイ', "R U2 R2 U' R2 U' R2 U2 R"], ['ヘッドライト', "R2 D R' U2 R D' R' U2 R'"]],
+      ['パイ', "R U2 R2 U' R2 U' R2 U2 R"], ['ヘッドライト', "R2 D R' U2 R D' R' U2 R'"],
+      ['T', "L F R' F' L' F R F'"], ['蝶ネクタイ', "F R' F' L F R F' L'"]],
     pll1: [['T パーム', "R U R' U' R' F R2 U' R' U' R U R' F'"], ['Y パーム', "F R U' R' U' R U R' F' R U R' U' R' F R F'"]],
-    pll2: [['Ua パーム', "R U' R U R U R U' R' U' R2"], ['Ub パーム', "R2 U R U R' U' R' U' R' U R'"], ['H パーム', "R2 U2 R U2 R2 U2 R2 U2 R U2 R2"]]
+    pll2: [['Ua パーム', "R U' R U R U R U' R' U' R2"], ['Ub パーム', "R2 U R U R' U' R' U' R' U R'"], ['H パーム', "R2 U2 R U2 R2 U2 R2 U2 R U2 R2"],
+      ['Z パーム', "R U R' U R' U' R' U R U' R' U' R2 U R"]]
   };
   Object.keys(ALG).forEach(function (k) { ALG[k] = ALG[k].map(function (a) { return { name: a[0], moves: parse(a[1]) }; }); });
+
+  // ---- 2ルックの一覧（覚える16個）。moves は緑を手前にした持ち方の言い方。図と練習の形は、そろった形に手順の逆をかけて作る
+  function invSeq(seq) { return seq.slice().reverse().map(X.inverse); }
+  function upEdgeCount(col) { return [[0, 1, 1], [1, 1, 0], [0, 1, -1], [-1, 1, 0]].filter(function (c) { return col[IDX[keyOf(c, N.U)]] === 'Y'; }).length; }
+  var LL = [];
+  (function () {
+    var A = function (set, name) { return ALG[set].filter(function (a) { return a.name === name; })[0].moves; };
+    var line = A('oll1', '十字（横一列から）'), ell = A('oll1', '十字（L字から）'), dot = null;
+    for (var k = 0; k < 4 && !dot; k++) {
+      var sq = simplify(line.concat(AUF_[k], ell));
+      if (upEdgeCount(X.applyMoves(X.solved(), invSeq(sq))) === 0) dot = sq;
+    }
+    var H = {
+      '点': '上の黄色が真ん中だけ。横一列の手順 → L字の手順の2つで十字になる',
+      '十字（L字から）': '黄色が L字（真ん中と辺2つ）。L字を奥と左に置く',
+      '十字（横一列から）': '黄色が横一列。一列を左右の向きに置く',
+      'スーン': '上を向いた黄色の角が1つ。その角を手前左に置く',
+      '逆スーン': '上を向いた黄色の角が1つ。その角を右奥に置く',
+      'H': '上を向いた角が0。黄色が左右の面に2つずつ',
+      'パイ': '上を向いた角が0。両端が黄色の面を左に置く',
+      'ヘッドライト': '上を向いた角が2つ（隣どうし）。両端が黄色の面を手前に置く',
+      'T': '上を向いた角が2つ（隣どうし）。その2つを右に置く。残りの黄色は手前と奥を向く',
+      '蝶ネクタイ': '上を向いた角が2つ（ななめ）。その2つを右手前と左奥に置く',
+      'T パーム': '側面に、角の色が2つそろう所（ヘッドライト）が1か所。それを左に置く',
+      'Y パーム': '側面のどこにもヘッドライトが無い',
+      'Ua パーム': '1つの面だけ全部そろっている。そろった面を奥に置く。残り3つの辺の回る向きで Ub と見分ける',
+      'Ub パーム': '1つの面だけ全部そろっている。そろった面を奥に置く。残り3つの辺の回る向きで Ua と見分ける',
+      'H パーム': '辺が向かいどうし入れ替わっている',
+      'Z パーム': '辺が隣どうし入れ替わっている。手前と右、奥と左が入れ替わる向きに置く'
+    };
+    var add = function (group, name, moves) { LL.push({ group: group, name: name, moves: moves, hint: H[name] || '' }); };
+    add('OLL 1（黄色の十字）', '点', dot);
+    ALG.oll1.forEach(function (a) { add('OLL 1（黄色の十字）', a.name, a.moves); });
+    ALG.oll2.forEach(function (a) { add('OLL 2（黄色の面）', a.name, a.moves); });
+    ALG.pll1.forEach(function (a) { add('PLL 1（角）', a.name, a.moves); });
+    ALG.pll2.forEach(function (a) { add('PLL 2（辺）', a.name, a.moves); });
+  })();
 
   // 判定（色で見る。画面のキューブの座標＝緑が手前）
   var at = function (col, c, n) { return col[IDX[keyOf(c, n)]]; };
@@ -326,5 +365,5 @@
     return { steps: steps, solved: X.solved().join('') === col.join('') };
   }
 
-  root.CFOP = { solve: solve, chunks: chunks, ALG: ALG, F2L_ALGS: F2L_ALGS, mirror: mirror, slotDone: slotDone, f2lDone: f2lDone, SLOT: SLOT, track: track, buildTab: buildTab };
+  root.CFOP = { solve: solve, chunks: chunks, LL: LL, simplify: simplify, invSeq: invSeq, upEdgeCount: upEdgeCount, ALG: ALG, F2L_ALGS: F2L_ALGS, mirror: mirror, slotDone: slotDone, f2lDone: f2lDone, SLOT: SLOT, track: track, buildTab: buildTab };
 })(typeof window !== 'undefined' ? window : globalThis);
