@@ -285,8 +285,9 @@ function renderCross(){const box=$('cross');$('nCross').classList.toggle('on',!!
  const ph=cross.phase,res=cross.res;
  $('xLv').innerHTML=LV.map(([v,l])=>`<button type="button" data-xlv="${v}" class="${cross.lv==v?'on':''}">${l}</button>`).join('');
  let say='';
- if(ph==='read')say='読み切るまで回さない。手順が決まったら「読めた」を押して、指で回す';
- else if(ph==='solve'){const d=X.needsOnlyD(toX(state));say=d?`形はできています。下を回して合わせる（${d}）`:'指で回してクロスを作る';}
+ const opt=X.crossDist(toX(cross.base));
+ if(ph==='read')say=(cross.lv==='any'?'':`最短 ${opt}手。`)+'読み切るまで回さない。手順が決まったら「読めた」を押して、指で回す';
+ else if(ph==='solve'){const d=X.needsOnlyD(toX(state));say=`いま ${crossTurns()}手 ／ 最短 ${opt}手　`+(d?`形はできています。下を回して合わせる（${d}）`:'指で回してクロスを作る');}
  else if(ph==='demo')say=cross.demoSay||'最短の手順を回して見せます';
  else say=res.ok?`クロス完成　${res.mine}手（最短 ${res.opt}手）${res.mine===res.opt?'　最短で揃えた':''}`:`最短は ${res.opt}手`;
  $('xSay').textContent=say;
