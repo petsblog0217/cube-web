@@ -406,8 +406,11 @@ const CASE={ll:{list:()=>LLF().LL,title:'OLL・PLL 一覧',svg:e=>llSvg(e),
   intro:'右手前のスロットに入れる41通り。並びはこのアプリの分け方で、攻略サイトの番号とは違います。図は右手前の斜め上から見た形で、色が付いているのが入れる組（白・緑・オレンジの角と、緑・オレンジの辺）です。左手前に入れるときは、左右を反転した手順（R を L に、回す向きを逆に）になります。「練習」でキューブがその形になります（上の向きは毎回変わります）。'}};
 function openList(kind){const K=CASE[kind];let g='';
  const body=K.list().map((e,i)=>{const h=e.group!==g?`<h3 class="llg">${e.group}</h3>`:'';g=e.group;
-  return h+`<div class="card llc">${K.svg(e)}<div class="llb"><b>${e.name}</b>${kind==='ll'?`<div class="sub">${e.hint}</div>`:''}<div class="llm">${e.moves.map(m=>X.MOVES[m].name).join(' ')}</div><button type="button" data-list="${kind}" data-ll="${i}">練習</button></div></div>`;}).join('');
+  return h+`<div class="card llc">${K.svg(e)}<div class="llb"><b>${e.name}</b>${kind==='ll'?`<div class="sub">${e.hint}</div>`:''}<div class="llm">${llMoves(e.moves.map(m=>X.MOVES[m].name))}</div><button type="button" data-list="${kind}" data-ll="${i}">練習</button></div></div>`;}).join('');
  openSheet(head(K.title)+`<div class="sub" style="font-size:12px;color:var(--muted)">${K.intro}</div>`+body);}
+// 一覧の手順を型で区切って見せる：名前のある4手は記号の下に名前、3手はかっこ、ほかはそのまま（区切れない手順はそのまま1つの型）
+function llMoves(names){let k=0;return window.CFOP.chunks(names).map(c=>{const p=names.slice(k,k+c.n).join(' ');k+=c.n;
+ return c.name?`<span class="ck"><span>${p}</span><small>${c.name}</small></span>`:c.n>1?`<span class="nw">(${p})</span>`:p;}).join(' ');}
 const openLL=()=>openList('ll');
 function casePractice(kase){if(busy())return;closeSheet();if(guideOn)toggleGuide();if(cross)crossQuit();
  const e=CASE[kase.list].list()[kase.i],k=Math.floor(Math.random()*4),AU=['','U','U2',"U'"],AI=['',"U'",'U2','U'];
