@@ -73,7 +73,8 @@ function next(){const job=queue.shift();if(!job){onIdle();return;}const mi=moveI
  anim={tick(now){const k=Math.min(1,(now-t0)/dur);const e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;pivot.rotation[ax]=target*e;
   if(k>=1){[...pivot.children].forEach(c=>root.attach(c));root.remove(pivot);state=apply(state,job.m);layout();anim=null;job.after&&job.after();next();}}};}
 const busy=()=>!!(anim||queue.length||demo||auto);
-function loop(now){if(viewAnim)viewAnim.tick(now);if(anim)anim.tick(now);
+let cfTick=0;
+function loop(now){if(viewAnim)viewAnim.tick(now);if(anim)anim.tick(now);if(cf&&!(++cfTick%8))cfWatchView();
  if(arrowGrp.visible){const s=1+0.06*Math.sin(now/180);arrowGrp.scale.set(s,s,1);}
  renderer.render(scene,camera);tickTimer();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
@@ -81,11 +82,11 @@ requestAnimationFrame(loop);
 // ---------- ゲームの状態
 let log=[],redo=[],t0=null,tEnd=null,scrambled=false,mode='full';
 function fmt(ms){const s=ms/1000;return Math.floor(s/60)+':'+(s%60).toFixed(1).padStart(4,'0');}
-function tickTimer(){if(cross){const now=performance.now();
+function tickTimer(){if(cf){$('time').textContent='';return;}if(cross){const now=performance.now();
   const s=cross.phase==='read'?(now-cross.t0)/1000:cross.phase==='solve'?(now-cross.t1)/1000:cross.res?(cross.res.time||cross.read):0;
   $('time').textContent=(cross.phase==='read'?'読み ':'')+s.toFixed(1);$('time').style.color=cross.phase==='read'&&s>15?'#E0337A':'';return;}
  $('time').style.color='';const ms=t0?((tEnd||performance.now())-t0):0;$('time').textContent=fmt(ms);}
-const MODE_NAME=m=>m==='full'?'':m==='cross'?'クロス':'練習 '+m.slice(1)+'から';
+const MODE_NAME=m=>m==='full'?'':m==='cross'?'クロス':m==='cfop'?'CFOP':'練習 '+m.slice(1)+'から';
 function doMove(m,{dur=220}={}){
  if(scrambled&&!t0&&!'xyz'.includes(m[0])){t0=performance.now();tEnd=null;}
  log.push(m);redo=[];guideOnMove(m);
@@ -97,16 +98,16 @@ function checkSolved(){if(queue.length||!scrambled)return;if(isSolved(state)){tE
  const rec=addRecord(mode,ms,turns);toast(`完成！ ${turns}手${ms?'　'+fmt(ms):''}${rec?'　自己ベスト':''}`);}}
 function toast(t){const el=$('toast');el.textContent=t;el.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>el.hidden=true,4000);}
 function startFresh(m){log=[];redo=[];t0=null;tEnd=null;$('toast').hidden=true;mode=m;$('mode').textContent=MODE_NAME(m);}
-function scramble(){if(busy())return;if(cross)crossQuit();const seq=C.scrambleSeq(Math.random,22);startFresh('full');
+function scramble(){if(busy())return;if(cross)crossQuit();if(cf)cfQuit();const seq=C.scrambleSeq(Math.random,22);startFresh('full');
  seq.forEach((m,k)=>enqueue(m,reduce?40:70,k===seq.length-1?()=>{scrambled=true;guideDirty=true;save();}:null));renderLog();}
-function practice(step){if(busy())return;if(cross)crossQuit();const s=C.applyAll(C.solved(),C.scrambleSeq(Math.random,22));
+function practice(step){if(busy())return;if(cross)crossQuit();if(cf)cfQuit();const s=C.applyAll(C.solved(),C.scrambleSeq(Math.random,22));
  const r=step<=1?{state:s}:C.autoSolve(s,step);state=r.state;layout();startFresh(step<=1?'full':'p'+step);scrambled=!isSolved(state);
  guideDirty=true;renderLog();save();onIdle();}
-function resetCube(){if(busy())return;if(cross)crossQuit();state=C.solved();layout();startFresh('full');scrambled=false;guideDirty=true;renderLog();save();onIdle();}
+function resetCube(){if(busy())return;if(cross)crossQuit();if(cf)cfQuit();state=C.solved();layout();startFresh('full');scrambled=false;guideDirty=true;renderLog();save();onIdle();}
 function renderLog(){const el=$('log');const turns=log.filter(m=>!'xyz'.includes(m[0])).length;$('moves').textContent=turns;
  el.innerHTML=log.length?log.map((m,k)=>`<li${k===log.length-1?' class="last"':''}><span class="n">${k+1}</span><b>${m}</b></li>`).join(''):'<li class="empty">回すとここに1手ずつ記録される</li>';
  el.scrollLeft=el.scrollWidth;$('undo').disabled=!log.length;$('redo').disabled=!redo.length;}
-function save(){if(cross)return;try{localStorage.setItem('cube-game',JSON.stringify({state,log,redo,scrambled,mode,guideOn,elapsed:t0?((tEnd||performance.now())-t0):null,done:!!tEnd}));}catch(e){}}
+function save(){if(cross||cf)return;try{localStorage.setItem('cube-game',JSON.stringify({state,log,redo,scrambled,mode,guideOn,elapsed:t0?((tEnd||performance.now())-t0):null,done:!!tEnd}));}catch(e){}}
 function load(){try{const d=JSON.parse(localStorage.getItem('cube-game')||'null');if(!d||!Array.isArray(d.state)||d.state.length!==54)return;
  state=d.state;log=d.log||[];redo=d.redo||[];scrambled=!!d.scrambled;mode=d.mode||'full';guideOn=!!d.guideOn;$('mode').textContent=MODE_NAME(mode);
  if(d.elapsed!=null){t0=performance.now()-d.elapsed;if(d.done)tEnd=performance.now();}layout();}catch(e){}}
@@ -135,7 +136,7 @@ function guideOnMove(m){if(!guideOn||!G)return;const exp=G.steps[gi];
  else guideDirty=true;
  if(gi>=G.steps.length)guideDirty=true;renderGuide();}
 function onIdle(){ // 回し終わって止まったとき
- if(!guideOn){arrowGrp.visible=false;markTarget(null);crossArrow();return;}
+ if(!guideOn){arrowGrp.visible=false;markTarget(null);crossArrow();cfArrow();return;}
  if(guideDirty){G=C.guide(state,viewK());gi=0;guideDirty=false;
   markTarget(G.target?state.map((t,i)=>t.p.join()===G.target.join()?i:-1).filter(i=>i>=0):null);}
  advanceHolds();
@@ -166,7 +167,7 @@ function renderGuide(){const box=$('guide');box.hidden=!guideOn;$('nGuide').clas
  $('gChips').innerHTML=G.steps.slice(a,b+1).map((s,j)=>{const i=a+j;const cls=i<gi?' done':i===gi?' now':'';
   return s.hold?`<span class="chip${cls}">持ち替え</span>`:`<span class="chip${cls}">${s.word.replace(/（2回のうち(\d)回目）/,'（$1/2）')}<small>${s.frameMove}</small></span>`;}).join('');
  $('gOne').textContent=cur.hold?'この向きにする':'お手本で1手';}
-function toggleGuide(){if(!guideOn&&cross)crossQuit();guideOn=!guideOn;guideDirty=true;save();if(!busy())onIdle();renderGuide();if(!guideOn){arrowGrp.visible=false;markTarget(null);}}
+function toggleGuide(){if(!guideOn&&cross)crossQuit();if(!guideOn&&cf)cfQuit();guideOn=!guideOn;guideDirty=true;save();if(!busy())onIdle();renderGuide();if(!guideOn){arrowGrp.visible=false;markTarget(null);}}
 function guideOne(){if(busy()||!G||!G.steps[gi])return;const c=G.steps[gi];if(c.hold){alignTo(c.k);return;}doMove(c.model,{dur:420});}
 function guideAll(){if(busy()||!G||!G.steps[gi])return;let end=gi;if(G.steps[end].hold)end++;while(end+1<G.steps.length&&!G.steps[end+1].hold)end++;
  if(G.steps[gi].hold)alignTo(G.steps[gi].k);
@@ -251,7 +252,7 @@ function crossSolvedNow(s){const wc=s.find(t=>t.c==='W'&&t.p.filter(v=>v===0).le
   const o=s.find(u=>u!==t&&u.p.join()===t.p.join());const cc=s.find(u=>u.p.join()===o.n.join()&&u.n.join()===o.n.join());if(cc.c!==o.c)return false;n++;}
  return n===4;}
 function crossRecs(){try{return JSON.parse(localStorage.getItem('cube-cross')||'[]');}catch(e){return [];}}
-function crossNew(lv){if(busy())return;closeSheet();if(guideOn)toggleGuide();
+function crossNew(lv){if(busy())return;closeSheet();if(guideOn)toggleGuide();if(cf)cfQuit();
  lv=lv===undefined?(cross?cross.lv:'any'):lv;let pick=null;
  for(let i=0;i<4000;i++){const sc=X.scramble(20);const d=X.crossDist(X.applyMoves(X.solved(),sc));if(lv==='any'||d===lv){pick=sc;break;}if(!pick)pick=sc;}
  const s=C.applyAll(C.solved(),pick.map(m=>X.MOVES[m].name));
@@ -259,7 +260,7 @@ function crossNew(lv){if(busy())return;closeSheet();if(guideOn)toggleGuide();
 function crossStart(){state=cross.base.slice();layout();startFresh('cross');scrambled=false;
  Object.assign(cross,{phase:'read',t0:performance.now(),read:0,t1:null,res:null,sol:null,g:null});renderLog();renderCross();hideHint();}
 function crossRead(){if(!cross||cross.phase!=='read')return;cross.read=(performance.now()-cross.t0)/1000;cross.phase='solve';cross.t1=performance.now();renderCross();}
-function crossAfterMove(){if(!cross||queue.length)return;
+function crossAfterMove(){if(cf&&!queue.length){cfSync();renderCF();return;}if(!cross||queue.length)return;
  if(cross.phase==='done'&&cross.g){crossSync();renderCross();return;}
  if(cross.phase!=='solve')return;
  if(crossSolvedNow(state)){crossFinish(true);return;}renderCross();}
@@ -279,11 +280,11 @@ function crossAll(){if(busy()||!cross||!cross.g)return;cross.phase='demo';render
   const m=cross.g.half||e;showArrow(m);
   setTimeout(()=>{arrowGrp.visible=false;log.push(m);renderLog();queue.push({m,dur:reduce?60:460,after:()=>{crossSync();renderCross();setTimeout(run,reduce?0:250);}});if(!anim)next();},reduce?60:650);};
  run();}
-function crossQuit(){cross=null;faceLabels(false);$('cross').hidden=true;document.querySelector('.strip').hidden=false;$('nCross').classList.remove('on');startFresh('full');renderLog();save();}
+function crossQuit(){cross=null;faceLabels(null);$('cross').hidden=true;document.querySelector('.strip').hidden=false;$('nCross').classList.remove('on');startFresh('full');renderLog();save();}
 const CN={W:'白',Y:'黄',G:'緑',B:'青',O:'オレンジ',R:'赤'};
 const sw=c=>`<span class="sw" style="background:${SW[c]}"></span>`;
 function renderLv(){const cur=cross?cross.lv:null;$('xLv').innerHTML=LV.map(([v,l])=>`<button type="button" data-xlv="${v}" class="${cur==v?'on':''}">${l}</button>`).join('');}
-function renderCross(){renderLv();faceLabels(!!cross);const box=$('cross');document.querySelector('.strip').hidden=!!cross;$('nCross').classList.toggle('on',!!cross);box.hidden=!cross;if(!cross)return;
+function renderCross(){renderLv();if(!cf)faceLabels(cross?cross.front:null);const box=$('cross');document.querySelector('.strip').hidden=!!cross;$('nCross').classList.toggle('on',!!cross);box.hidden=!cross;if(!cross)return;
  const ph=cross.phase,res=cross.res;
  let say='';
  const opt=X.crossDist(toX(cross.base));
@@ -327,7 +328,7 @@ const labelMeshes={};
   g.lineWidth=10;g.strokeStyle='rgba(255,255,255,.85)';g.strokeText(L,64,70);g.fillStyle='rgba(20,24,32,.9)';g.fillText(L,64,70);
   const m=new THREE.Mesh(new THREE.PlaneGeometry(0.62,0.62),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true}));
   m.visible=false;root.add(m);labelMeshes[L]=m;}})();
-function faceLabels(on){const fr=on&&cross?C.frames(state)[cross.front]:null;
+function faceLabels(k){const fr=k==null?null:C.frames(state)[k];
  for(const L in labelMeshes){const m=labelMeshes[L];m.visible=!!fr;if(!fr)continue;
   const ng=v=>v.map(x=>-x);const N={U:fr.u,D:ng(fr.u),F:fr.f,B:ng(fr.f),R:fr.r,L:ng(fr.r)}[L];
   // 文字の上向き：横の面は黄（上）の方向、上の面は奥、下の面は手前
@@ -361,6 +362,69 @@ $('cross').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
  else if(b.dataset.x==='hint'){cross.hints=!cross.hints;renderCross();}
  else if(b.dataset.x==='close')crossQuit();});
 
+// ---------- CFOP のお手本（クロス → F2L → 2ルック OLL・PLL）。計算は cfop.js（window.CFOP）
+// 手順は「そのときの持ち方」の言い方で出す。y（持ち替え）は札として並べ、そこで向きを回して面の文字も付け替える
+let cf=null; // {base,steps,tok,g:{i,half,off},ydone:Set,more,auto}
+const HOLDC=['G','O','B','R'];
+const CNM={G:'緑',O:'オレンジ',B:'青',R:'赤'};
+function cfNew(){if(busy())return;closeSheet();if(guideOn)toggleGuide();if(cross)crossQuit();
+ const sc=X.scramble(25);const base=C.applyAll(C.solved(),sc.map(m=>X.MOVES[m].name));
+ const r=window.CFOP.solve(toX(base));const tok=[];
+ r.steps.forEach((st,si)=>{if(st.rot)tok.push({y:st.rot,hold:st.hold,si});st.moves.forEach((m,j)=>tok.push({m:X.MOVES[m].name,nm:st.names[j],si}));});
+ cf={base,steps:r.steps,tok,g:{i:0,half:null,off:false},ydone:new Set(),more:false,auto:false};
+ state=base.slice();layout();startFresh('cfop');scrambled=false;renderLog();cfSync();renderCF();cfArrow();hideHint();}
+function cfQuit(){cf=null;faceLabels(null);$('cfop').hidden=true;$('nCfop').classList.remove('on');document.querySelector('.strip').hidden=false;arrowGrp.visible=false;startFresh('full');renderLog();save();}
+function cfRestart(){if(busy()||!cf)return;cf.auto=false;state=cf.base.slice();layout();log=[];redo=[];renderLog();cf.ydone=new Set();cfSync();renderCF();cfArrow();}
+// 回した手の記録を最初から照らし合わせて、いまの位置を決める（y の札は飛ばして数える。180度はスワイプ2回で1手）
+function cfSync(){if(!cf)return;const g=cf.g,T=cf.tok;g.i=0;g.half=null;g.off=false;
+ const skipY=()=>{while(g.i<T.length&&T[g.i].y)g.i++;};
+ for(const m of log){skipY();const e=g.i<T.length?T[g.i].m:null;
+  if(e&&m===e&&!g.half)g.i++;
+  else if(e&&e.endsWith('2')&&m[0]===e[0]&&!m.endsWith('2')&&(!g.half||g.half===m)){if(g.half){g.i++;g.half=null;}else g.half=m;}
+  else{g.off=true;break;}}
+ // 済ませた持ち替えの札は飛ばし、まだのものの所で止まる
+ while(!g.half&&g.i<T.length&&T[g.i].y&&cf.ydone.has(g.i))g.i++;}
+function cfCur(){return cf&&!cf.g.off?cf.tok[cf.g.i]:null;}
+// いまの持ち方：いまの位置より前にある、いちばん新しい持ち替え
+function cfHold(){if(!cf)return 0;let h=0;for(let i=0;i<cf.g.i&&i<cf.tok.length;i++)if(cf.tok[i].y)h=cf.tok[i].hold;return h;}
+function cfArrow(){if(!cf)return;const t=cfCur();if(!t||t.y||anim||queue.length){arrowGrp.visible=false;return;}showArrow(cf.g.half||t.m);}
+function cfDoY(){const t=cfCur();if(!t||!t.y||anim||queue.length)return;cf.ydone.add(cf.g.i);
+ animateView(frameQ(C.frames(state)[t.hold]),{...DEF_VIEW},700);cfSync();renderCF();cfArrow();}
+function cfOne(){if(busy()||!cf)return;const t=cfCur();if(!t)return;if(t.y){cfDoY();return;}doMove(cf.g.half||t.m,{dur:420});}
+function cfAll(){if(busy()||!cf)return;cf.auto=true;renderCF();
+ const run=()=>{if(!cf||!cf.auto)return;const t=cfCur();if(!t){cf.auto=false;renderCF();return;}
+  if(anim||queue.length||viewAnim){setTimeout(run,80);return;}
+  if(t.y){cfDoY();setTimeout(run,reduce?50:900);return;}
+  showArrow(cf.g.half||t.m);setTimeout(()=>{if(!cf||!cf.auto)return;arrowGrp.visible=false;doMove(cf.g.half||t.m,{dur:reduce?60:420});setTimeout(run,reduce?60:700);},reduce?40:450);};
+ run();}
+// 向きを自分で合わせたら、持ち替えの札は済んだことにする
+function cfWatchView(){const t=cfCur();if(!t||!t.y||viewAnim)return;if(viewK(state)===t.hold){cf.ydone.add(cf.g.i);cfSync();renderCF();cfArrow();}}
+function renderCF(){const box=$('cfop');$('nCfop').classList.toggle('on',!!cf);box.hidden=!cf;if(!cf)return;
+ document.querySelector('.strip').hidden=true;const g=cf.g,T=cf.tok,t=cfCur();faceLabels(cfHold());
+ const si=t?t.si:(g.off&&T[g.i]?T[g.i].si:cf.steps.length-1),st=cf.steps[si];
+ let say;
+ if(g.off)say='手順から外れました。左上の戻すで戻るか、「最初から」で崩した形に戻せます';
+ else if(!t)say='6面そろいました（CFOP のお手本）';
+ else if(t.y)say=`持ち替え ${t.y}：${CNM[HOLDC[t.hold]]}を手前に（白は下のまま）`;
+ else{const idx=T.filter((x,i)=>x.si===si&&!x.y&&i<g.i).length+1,n=st.moves.length;say=`${st.label}　${idx}/${n}手目`+(g.half?'（あと1回）':'');}
+ $('cfSay').textContent=say;
+ const chips=T.map((x,i)=>({x,i})).filter(o=>o.x.si===si).map(({x,i})=>{const cls=i<g.i?' done':i===g.i&&!g.off?' now':'';
+  return x.y?`<span class="chip${cls}">持ち替え ${x.y}</span>`:`<span class="chip${cls}">${x.nm}</span>`;}).join('');
+ const hc=HOLDC[st.hold];
+ $('cfLine').innerHTML=`<span class="seglabel" style="flex-basis:100%">${st.label}${st.note?'（'+st.note+'）':''}　手前${sw(hc)}${CNM[hc]}の持ち方で</span>`+chips;
+ const nx=cf.steps[si+1];$('cfNext').textContent=nx?`次：${nx.label}　${nx.rot?nx.rot+' ':''}${nx.names.join(' ')}`:'';
+ const B=[];
+ if(t&&!cf.auto)B.push(t.y?'<button type="button" class="p" data-c="y">持ち替える</button>':'<button type="button" data-c="one">お手本で1手</button>','<button type="button" data-c="all">通しで見る</button>');
+ if(cf.auto)B.push('<button type="button" data-c="stop">止める</button>');
+ B.push('<button type="button" data-c="restart">最初から</button>','<button type="button" class="p" data-c="new">次の問題</button>');
+ $('cfBtns').innerHTML=B.join('');
+ $('cfLinks').innerHTML='<button type="button" class="link" data-c="close">CFOP を閉じる</button><button type="button" class="link" data-c="more">'+(cf.more?'全部の手順を閉じる':'全部の手順')+'</button>';
+ $('cfAll').hidden=!cf.more;
+ if(cf.more)$('cfAll').innerHTML=`<li><span>持ち方</span><b>白を下・緑を手前</b></li>`+cf.steps.map((x,i)=>`<li class="${i===si?'cur':''}"><span>${x.label}</span><b>${x.rot?x.rot+' ':''}${x.names.join(' ')}</b></li>`).join('');}
+$('cfop').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||!cf)return;const c=b.dataset.c;
+ if(c==='one')cfOne();else if(c==='y')cfDoY();else if(c==='all')cfAll();else if(c==='stop'){cf.auto=false;renderCF();}
+ else if(c==='restart')cfRestart();else if(c==='new')cfNew();else if(c==='close')cfQuit();else if(c==='more'){cf.more=!cf.more;renderCF();}});
+$('nCfop').onclick=()=>cf?cfQuit():cfNew();
 // ---------- 左から出るメニュー
 function openDrawer(){renderLv();$('drawerBg').hidden=false;}
 function closeDrawer(){$('drawerBg').hidden=true;}
@@ -402,5 +466,5 @@ const end=()=>{if(drag&&drag.i===null)viewChanged();drag=null;};
 stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);
 
 load();renderLog();if(log.length)hideHint();onIdle();
-window.__cube={get cross(){return cross;},crossNew,crossRead,crossGuide,align:k=>alignTo(k),get state(){return state;},get guide(){return G;},get gi(){return gi;},doMove,busy,toggleGuide,practice,playDemo,endDemo,scramble};
+window.__cube={get cf(){return cf;},cfNew,cfDoY,get cross(){return cross;},crossNew,crossRead,crossGuide,align:k=>alignTo(k),get state(){return state;},get guide(){return G;},get gi(){return gi;},doMove,busy,toggleGuide,practice,playDemo,endDemo,scramble};
 })();

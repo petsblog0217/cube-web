@@ -86,6 +86,11 @@ h1{font-size:16px;font-weight:800;margin:0;color:var(--muted)}
 .sols li b{flex:1;font-family:ui-monospace,Menlo,monospace;font-size:15px}
 .sols li button{height:30px;padding:0 12px;border-radius:9px;border:1px solid var(--accent);background:var(--surface);color:var(--accent);font:inherit;font-weight:800;font-size:13px}
 #xHints{align-items:center}
+#cfLinks{align-items:center}
+.cfall{max-height:180px}
+.cfall li{display:grid;grid-template-columns:7.5em 1fr;gap:6px;font-size:12px}
+.cfall li b{font-size:13px;overflow-wrap:anywhere}
+.cfall li.cur{outline:2px solid var(--accent)}
 nav button{height:42px;border-radius:10px;border:0;background:transparent;color:var(--ink);font:inherit;font-size:15px;font-weight:700;padding:0 12px;text-align:left;white-space:nowrap}
 nav button.primary{color:var(--accent);font-weight:800}
 nav button.on{background:var(--soft);color:var(--accent)}
@@ -132,6 +137,14 @@ td{padding:3px 2px;border-bottom:1px solid var(--line)}
   <div class="gb" id="gButtons"><button type="button" id="gOne">お手本で1手</button><button type="button" id="gAll">この段をお手本で</button><button type="button" id="gFull">通しで見る</button></div>
   <div class="gb" id="gAuto" hidden><button type="button" id="autoPause">一時停止</button><button type="button" id="autoSpeed">はやく</button><button type="button" class="p" id="autoStop">やめる</button></div>
  </section>
+ <section class="guide" id="cfop" hidden>
+  <div class="gt" id="cfSay"></div>
+  <div class="chips" id="cfLine"></div>
+  <div class="gx" id="cfNext"></div>
+  <div class="gb" id="cfBtns"></div>
+  <div class="chips" id="cfLinks"></div>
+  <ol class="sols cfall" id="cfAll" hidden></ol>
+ </section>
  <section class="guide" id="cross" hidden>
   <div class="gt" id="xSay"></div>
   <div id="xAns" hidden>
@@ -152,6 +165,7 @@ td{padding:3px 2px;border-bottom:1px solid var(--line)}
   <button type="button" class="primary" id="scramble">シャッフル</button>
   <button type="button" id="nCross">クロス練習</button>
   <div class="lv dlv" id="xLv"></div>
+  <button type="button" id="nCfop">CFOP のお手本</button>
   <button type="button" id="nGuide">ガイド</button>
   <button type="button" id="nAlg">手順</button>
   <button type="button" id="nPractice">練習</button>
@@ -162,6 +176,7 @@ td{padding:3px 2px;border-bottom:1px solid var(--line)}
 <script src="three.min.js"></script>
 <script src="core.js"></script>
 <script src="cross.js"></script>
+<script src="cfop.js"></script>
 <script src="app.js"></script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script>
 </body></html>

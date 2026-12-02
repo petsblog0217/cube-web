@@ -1,0 +1,214 @@
+// CFOP（クロス → F2L → 2ルック OLL → 2ルック PLL）のお手本を計算する。画面には触らない。Node からも読める
+// cross.js（window.CrossCore）を使う。持ち方は白を下・黄を上。最初は緑が手前（持ち方 0）。
+// 持ち方 k：手前が SIDES[k]（0緑 1オレンジ 2青 3赤）。y で k が 1 増える（右の面が手前に来る）
+(function (root) {
+  'use strict';
+  var X = root.CrossCore;
+  var M = X.MOVES, ST = X.stickers;
+  var SIDES = ['F', 'R', 'B', 'L'];
+  var N = { U: [0, 1, 0], D: [0, -1, 0], F: [0, 0, 1], B: [0, 0, -1], R: [1, 0, 0], L: [-1, 0, 0] };
+  var COLOR = { U: 'Y', D: 'W', F: 'G', B: 'B', R: 'O', L: 'R' };
+  var add = function (a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; };
+  var keyOf = function (c, n) { return c.join() + '|' + n.join(); };
+  var IDX = {}; ST.forEach(function (s, i) { IDX[keyOf(s.c, s.n)] = i; });
+  var nz = function (c) { return c.filter(function (v) { return v !== 0; }).length; };
+
+  // エッジ・コーナーのシール（24枚ずつ）と、手ごとの動き
+  var EDGE = [], CORN = [], eI = {}, cI = {};
+  ST.forEach(function (s, i) { if (nz(s.c) === 2) { eI[i] = EDGE.length; EDGE.push(i); } else if (nz(s.c) === 3) { cI[i] = CORN.length; CORN.push(i); } });
+  var eP = M.map(function (m) { return EDGE.map(function (si) { return eI[m.perm[si]]; }); });
+  var cP = M.map(function (m) { return CORN.map(function (si) { return cI[m.perm[si]]; }); });
+  var sameCubie = function (i) { return ST.map(function (s, j) { return j; }).filter(function (j) { return j !== i && ST[j].c.join() === ST[i].c.join(); }); };
+
+  // F2L で使う手（D 以外の 15 手）
+  var MS = []; M.forEach(function (m, i) { if (m.face !== 'D') MS.push(i); });
+  var OPP = { U: 'D', D: 'U', F: 'B', B: 'F', R: 'L', L: 'R' }, ORD = { U: 0, D: 1, F: 2, B: 3, R: 4, L: 5 };
+
+  // スロット i：SIDES[i] と SIDES[i+1] の間の下2段
+  var SLOT = [0, 1, 2, 3].map(function (i) {
+    var a = SIDES[i], b = SIDES[(i + 1) % 4], ec = add(N[a], N[b]), cc = add(ec, N.D);
+    return { a: a, b: b, colA: COLOR[a], colB: COLOR[b], cGoal: cI[IDX[keyOf(cc, N.D)]], eGoal: eI[IDX[keyOf(ec, N[a])]] };
+  });
+  var CROSS_GOAL = X.crossPos(X.solved()); // [F,R,B,L] の白シールの場所（エッジ番号は cross.js と同じ並び）
+  // cross.js のエッジ番号と、ここのエッジ番号は同じ（どちらも stickers の順にエッジを拾う）
+
+  // 色から、追うシールの場所を読む
+  function track(col) {
+    var t = { cross: X.crossPos(col), c: [], e: [] };
+    SLOT.forEach(function (s, i) {
+      CORN.forEach(function (si, k) {
+        if (col[si] !== 'W') return;
+        var o = sameCubie(si).map(function (j) { return col[j]; });
+        if (o.indexOf(s.colA) >= 0 && o.indexOf(s.colB) >= 0) t.c[i] = k;
+      });
+      EDGE.forEach(function (si, k) {
+        if (col[si] !== s.colA) return;
+        if (col[sameCubie(si)[0]] === s.colB) t.e[i] = k;
+      });
+    });
+    return t;
+  }
+
+  // 手がかりの表：スロット i の組（角・辺）と、その両側のクロスのエッジ2つ
+  var TAB = [];
+  function enc4(a, b, c, d) { return ((a * 24 + b) * 24 + c) * 24 + d; }
+  function buildTab(i) {
+    if (TAB[i]) return TAB[i];
+    var T = new Int8Array(331776).fill(-1), q = new Int32Array(331776), h = 0, n = 0;
+    var ka = i, kb = (i + 1) % 4;
+    var g = enc4(SLOT[i].cGoal, SLOT[i].eGoal, CROSS_GOAL[ka], CROSS_GOAL[kb]);
+    T[g] = 0; q[n++] = g;
+    while (h < n) {
+      var s = q[h++], d = T[s];
+      var a = Math.floor(s / 13824), b = Math.floor(s / 576) % 24, c = Math.floor(s / 24) % 24, e = s % 24;
+      for (var j = 0; j < MS.length; j++) {
+        var m = MS[j], ns = enc4(cP[m][a], eP[m][b], eP[m][c], eP[m][e]);
+        if (T[ns] < 0) { T[ns] = d + 1; q[n++] = ns; }
+      }
+    }
+    return (TAB[i] = T);
+  }
+  function crossEnc(p) { return ((p[0] * 24 + p[1]) * 24 + p[2]) * 24 + p[3]; }
+  function slotH(i, st) { return buildTab(i)[enc4(st.c[i], st.e[i], st.cross[i], st.cross[(i + 1) % 4])]; }
+  function applyT(st, m) {
+    var ep = eP[m], cp = cP[m];
+    return { cross: st.cross.map(function (v) { return ep[v]; }), c: st.c.map(function (v) { return cp[v]; }), e: st.e.map(function (v) { return ep[v]; }) };
+  }
+  function slotDone(i, st) { return st.c[i] === SLOT[i].cGoal && st.e[i] === SLOT[i].eGoal; }
+
+  // F2L の1組：まだの組から、いちばん短く入るものを探す（同じ長さなら持ち替えの少ないほう）
+  function nextPair(st, hold) {
+    var done = [0, 1, 2, 3].filter(function (i) { return slotDone(i, st); });
+    var todo = [0, 1, 2, 3].filter(function (i) { return done.indexOf(i) < 0; })
+      .sort(function (a, b) { return rotCost(hold, a) - rotCost(hold, b); });
+    var path = [];
+    function h(s, i) {
+      var v = Math.max(X.DIST[crossEnc(s.cross)], slotH(i, s));
+      for (var k = 0; k < done.length; k++) v = Math.max(v, slotH(done[k], s));
+      return v;
+    }
+    function dfs(s, i, depth, last) {
+      var hv = h(s, i);
+      if (hv === 0) return true;
+      if (hv > depth) return false;
+      for (var j = 0; j < MS.length; j++) {
+        var m = MS[j], f = M[m].face;
+        if (last >= 0) { var lf = M[last].face; if (f === lf) continue; if (OPP[f] === lf && ORD[f] < ORD[lf]) continue; }
+        path.push(m);
+        if (dfs(applyT(s, m), i, depth - 1, m)) return true;
+        path.pop();
+      }
+      return false;
+    }
+    // 持ち替え1回を1手ぶんとして数え、合計がいちばん少ない組を選ぶ（持ち替えの多いお手本にしない）
+    for (var B = 0; B <= 16; B++) {
+      for (var t = 0; t < todo.length; t++) {
+        var d = B - rotCost(hold, todo[t]);
+        if (d < 0) continue;
+        path = [];
+        if (dfs(st, todo[t], d, -1)) return { slot: todo[t], moves: path.slice() };
+      }
+    }
+    throw new Error('F2L が見つからない');
+  }
+  function rot1(a, b) { var d = (b - a + 4) % 4; return d === 0 ? 0 : d === 2 ? 2 : 1; }
+  // スロット i は、持ち方 i なら右手前、持ち方 i+1 なら左手前。近いほうに持ち替える（同じなら右手前）
+  function holdFor(hold, i) { var r = i, l = (i + 1) % 4; return rot1(hold, l) < rot1(hold, r) ? l : r; }
+  function rotCost(hold, i) { return rot1(hold, holdFor(hold, i)); }
+  var ROT_NAME = ['', 'y', 'y2', "y'"];
+
+  // 持ち方 k での手の名前 ⇔ 画面のキューブ（緑が手前）の手
+  function toHold(m, k) { return X.renameForFront(m, k); }
+  function fromHold(m, k) { return X.renameForFront(m, (4 - k) % 4); }
+  function parse(s) { return s.trim().split(/\s+/).map(function (n) { if (!(n in X.MOVE_BY_NAME)) throw new Error('手の名前 ' + n); return X.MOVE_BY_NAME[n]; }); }
+
+  // ---- 最後の段（2ルック）。手順は持ち方の言い方（R U ...）。y や r を使わないものだけ
+  var ALG = {
+    oll1: [['十字（横一列から）', "F R U R' U' F'"], ['十字（L字から）', "F U R U' R' F'"]],
+    oll2: [['スーン', "R U R' U R U2 R'"], ['逆スーン', "R U2 R' U' R U' R'"], ['H', "R U R' U R U' R' U R U2 R'"],
+      ['パイ', "R U2 R2 U' R2 U' R2 U2 R"], ['ヘッドライト', "R2 D R' U2 R D' R' U2 R'"]],
+    pll1: [['T パーム', "R U R' U' R' F R2 U' R' U' R U R' F'"], ['Y パーム', "F R U' R' U' R U R' F' R U R' U' R' F R F'"]],
+    pll2: [['Ua パーム', "R U' R U R U R U' R' U' R2"], ['Ub パーム', "R2 U R U R' U' R' U' R' U R'"], ['H パーム', "R2 U2 R U2 R2 U2 R2 U2 R U2 R2"]]
+  };
+  Object.keys(ALG).forEach(function (k) { ALG[k] = ALG[k].map(function (a) { return { name: a[0], moves: parse(a[1]) }; }); });
+
+  // 判定（色で見る。画面のキューブの座標＝緑が手前）
+  var at = function (col, c, n) { return col[IDX[keyOf(c, n)]]; };
+  function f2lDone(col) {
+    for (var i = 0; i < 54; i++) { var s = ST[i]; if (s.c[1] <= 0 && col[i] !== COLOR[s.face]) return false; }
+    return true;
+  }
+  function upEdgesYellow(col) { return [[0, 1, 1], [1, 1, 0], [0, 1, -1], [-1, 1, 0]].every(function (c) { return at(col, c, N.U) === 'Y'; }); }
+  function upAllYellow(col) { for (var i = 0; i < 54; i++) if (ST[i].face === 'U' && col[i] !== 'Y') return false; return true; }
+  var U_ = X.MOVE_BY_NAME;
+  function auf(col, t) { for (var i = 0; i < t; i++) col = X.applyMove(col, U_['U']); return col; }
+  function cornersPermuted(col) {
+    // 上の角が、U を何回か回せば全部正しい場所にあるか（向きは OLL で揃っている前提）
+    for (var t = 0; t < 4; t++) {
+      var c2 = auf(col, t), ok = true;
+      for (var i = 0; i < 54 && ok; i++) { var s = ST[i]; if (s.c[1] === 1 && nz(s.c) === 3 && s.face !== 'U' && c2[i] !== COLOR[s.face]) ok = false; }
+      if (ok) return true;
+    }
+    return false;
+  }
+  function solvedUpToAuf(col) { for (var t = 0; t < 4; t++) { if (X.solved().join('') === auf(col, t).join('')) return t; } return -1; }
+
+  // U を合わせてから手順、を最大3回まで組み合わせて、ゴールに届く最短（手順の数→手数）を探す
+  function lastLayer(col, hold, set, goal) {
+    if (goal(col)) return null;
+    var best = null;
+    var AU = [[], [U_['U']], [U_['U2']], [U_["U'"]]];
+    function go(c, seq, n, algs) {
+      if (n > 0 && goal(c)) {
+        if (!best || algs.length < best.algs.length || (algs.length === best.algs.length && seq.length < best.seq.length)) best = { seq: seq.slice(), algs: algs.slice() };
+        return;
+      }
+      if (n === 3 || (best && algs.length >= best.algs.length)) return;
+      for (var a = 0; a < 4; a++) for (var k = 0; k < set.length; k++) {
+        var mv = AU[a].concat(set[k].moves), c2 = c;
+        mv.forEach(function (m) { c2 = X.applyMove(c2, fromHold(m, hold)); });
+        go(c2, seq.concat(mv), n + 1, algs.concat(set[k].name));
+      }
+    }
+    go(col, [], 0, []);
+    if (!best) throw new Error('最後の段が見つからない');
+    return best;
+  }
+
+  // ---- 全体
+  function solve(col) {
+    var steps = [], hold = 0;
+    function push(label, rot, holdMoves, note) {
+      steps.push({ label: label, rot: rot, hold: hold, note: note || '',
+        moves: holdMoves.map(function (m) { return fromHold(m, hold); }),
+        names: holdMoves.map(function (m) { return M[m].name; }) });
+      holdMoves.forEach(function (m) { col = X.applyMove(col, fromHold(m, hold)); });
+    }
+    // クロス（緑が手前）
+    var cs = X.solutions(col, 1).list[0] || [];
+    push('クロス', '', cs);
+    // F2L
+    for (var n = 1; n <= 4; n++) {
+      var st = track(col);
+      if ([0, 1, 2, 3].every(function (i) { return slotDone(i, st); })) break; // 前の組を入れたとき、ついでに入ることがある
+      var r = nextPair(st, hold);
+      var nh = holdFor(hold, r.slot), rot = ROT_NAME[(nh - hold + 4) % 4];
+      hold = nh;
+      push('F2L ' + n + 'つ目', rot, r.moves.map(function (m) { return toHold(m, hold); }));
+    }
+    // OLL・PLL（持ち方はそのまま）
+    var o1 = lastLayer(col, hold, ALG.oll1, function (c) { return f2lDone(c) && upEdgesYellow(c); });
+    if (o1) push('OLL 1（黄色の十字）', '', o1.seq, o1.algs.join('＋'));
+    var o2 = lastLayer(col, hold, ALG.oll2, function (c) { return f2lDone(c) && upAllYellow(c); });
+    if (o2) push('OLL 2（黄色の面）', '', o2.seq, o2.algs.join('＋'));
+    var p1 = lastLayer(col, hold, ALG.pll1, function (c) { return f2lDone(c) && upAllYellow(c) && cornersPermuted(c); });
+    if (p1) push('PLL 1（角）', '', p1.seq, p1.algs.join('＋'));
+    var p2 = lastLayer(col, hold, ALG.pll2, function (c) { return solvedUpToAuf(c) >= 0; });
+    if (p2) push('PLL 2（辺）', '', p2.seq, p2.algs.join('＋'));
+    var t = solvedUpToAuf(col);
+    if (t > 0) push('最後', '', [[0, U_['U'], U_['U2'], U_["U'"]][t]]);
+    return { steps: steps, solved: X.solved().join('') === col.join('') };
+  }
+
+  root.CFOP = { solve: solve, ALG: ALG, f2lDone: f2lDone, SLOT: SLOT, track: track, buildTab: buildTab };
+})(typeof window !== 'undefined' ? window : globalThis);
