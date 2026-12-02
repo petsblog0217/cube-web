@@ -73,10 +73,11 @@ h1{font-size:16px;font-weight:800;margin:0;color:var(--muted)}
 .gb{display:flex;gap:6px}
 .gb button.p{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .gb button{flex:1;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-weight:700;font-size:12px;padding:0 4px}
-.drawer-bg{position:fixed;inset:0;background:rgba(10,15,25,.4);z-index:9}
-.drawer{position:absolute;left:0;top:0;bottom:0;width:min(74vw,280px);background:var(--bg);display:flex;flex-direction:column;gap:8px;overflow-y:auto;
- padding:calc(env(safe-area-inset-top,0px) + 14px) 12px calc(env(safe-area-inset-bottom,0px) + 14px) calc(env(safe-area-inset-left,0px) + 12px);box-shadow:4px 0 24px rgba(0,0,0,.25)}
-.drawer .dlv{flex:none;margin:-2px 0 6px 10px}
+.drawer-bg{position:fixed;inset:0;background:rgba(10,15,25,.35);z-index:9}
+.drawer{position:absolute;left:calc(env(safe-area-inset-left,0px) + 8px);top:calc(env(safe-area-inset-top,0px) + 50px);width:260px;max-height:calc(100% - env(safe-area-inset-top,0px) - 60px);overflow-y:auto;
+ background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:6px;display:flex;flex-direction:column;gap:2px;box-shadow:0 8px 28px rgba(0,0,0,.28)}
+.drawer .dlv{flex:none;flex-wrap:nowrap;gap:4px;margin:0 0 4px 8px}
+.drawer .dlv button{height:28px;padding:0 7px;font-size:12px}
 .lv{display:flex;flex-wrap:wrap;gap:4px;align-items:center;flex:1;font-size:12px;color:var(--muted)}
 .lv button{height:30px;padding:0 9px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:12px;font-weight:700;display:flex;align-items:center}
 .lv button.on{background:var(--ink);color:var(--surface);border-color:var(--ink)}
@@ -85,9 +86,9 @@ h1{font-size:16px;font-weight:800;margin:0;color:var(--muted)}
 .sols li b{flex:1;font-family:ui-monospace,Menlo,monospace;font-size:15px}
 .sols li button{height:30px;padding:0 12px;border-radius:9px;border:1px solid var(--accent);background:var(--surface);color:var(--accent);font:inherit;font-weight:800;font-size:13px}
 #xHints{align-items:center}
-nav button{height:48px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:15px;font-weight:800;padding:0 16px;text-align:left;white-space:nowrap}
-nav button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-nav button.on{border:2px solid var(--accent);color:var(--accent)}
+nav button{height:42px;border-radius:10px;border:0;background:transparent;color:var(--ink);font:inherit;font-size:15px;font-weight:700;padding:0 12px;text-align:left;white-space:nowrap}
+nav button.primary{color:var(--accent);font-weight:800}
+nav button.on{background:var(--soft);color:var(--accent)}
 .sheet-bg{position:fixed;inset:0;background:rgba(10,15,25,.45);display:flex;align-items:flex-end;justify-content:center;z-index:10}
 .sheet{background:var(--bg);width:100%;max-width:720px;max-height:82%;overflow-y:auto;border-radius:22px 22px 0 0;padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 14px);display:grid;gap:10px}
 .sh{display:flex;justify-content:space-between;align-items:center}
