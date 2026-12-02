@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>3Dキューブ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="3Dキューブ">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#E8EDF3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10151C" media="(prefers-color-scheme: dark)">
+
+<style>
+:root{--bg:#E8EDF3;--surface:#FFFFFF;--ink:#16202B;--muted:#5A6676;--line:#CBD4DF;--accent:#2B59D1;--accent-ink:#FFFFFF;--soft:#EEF2F8;--ok:#0E8A4F;--mark:#E0337A;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#10151C;--surface:#1A222D;--ink:#E6ECF3;--muted:#9AA7B7;--line:#2C3745;--accent:#86A6FF;--accent-ink:#0D1420;--soft:#222C39;--ok:#4FD08E;--mark:#FF6FA8;color-scheme:dark}}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.5;-webkit-tap-highlight-color:transparent}
+.app{height:100%;display:flex;flex-direction:column;gap:8px;max-width:720px;margin:0 auto;
+ padding:calc(env(safe-area-inset-top,0px) + 6px) 12px calc(env(safe-area-inset-bottom,0px) + 6px)}
+header{display:flex;justify-content:space-between;align-items:baseline;padding:0 4px}
+h1{font-size:16px;font-weight:800;margin:0;color:var(--muted)}
+.stats{display:flex;gap:14px;align-items:baseline;font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
+.stats b{font-size:24px;color:var(--ink);font-weight:900}
+#time{font-size:24px;color:var(--ink);font-weight:700}
+#mode{font-size:12px;color:var(--accent);font-weight:700}
+.stagewrap{position:relative;flex:1 1 auto;min-height:200px;background:var(--surface);border-radius:22px;overflow:hidden}
+#stage{position:absolute;inset:0;touch-action:none}
+#stage canvas{display:block;width:100%;height:100%}
+.corner{position:absolute;display:flex;gap:6px}
+.corner.tl{left:10px;top:10px}.corner.tr{right:10px;top:10px}
+.round{height:38px;min-width:38px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:4px}
+.round svg{width:18px;height:18px}
+.round:disabled{opacity:.35}
+.hint{position:absolute;left:14px;bottom:10px;font-size:11px;color:var(--muted);pointer-events:none;line-height:1.4}
+.toast{position:absolute;left:50%;top:58px;transform:translateX(-50%);background:var(--ok);color:#fff;font-weight:900;font-size:20px;padding:8px 20px;border-radius:999px;white-space:nowrap}
+.banner{background:var(--ink);color:var(--surface);border-radius:16px;padding:8px 14px;display:grid;gap:4px}
+.banner .t{font-size:13px;opacity:.8}.banner .w{font-size:22px;font-weight:900}
+.banner .row{display:flex;gap:8px}
+.banner button{flex:1;height:40px;border-radius:12px;border:0;font:inherit;font-weight:800;font-size:14px;background:var(--surface);color:var(--ink)}
+.banner button.p{background:var(--accent);color:var(--accent-ink)}
+.strip{display:flex;align-items:center;gap:6px;height:30px}
+.log{flex:1;display:flex;gap:4px;overflow-x:auto;list-style:none;margin:0;padding:0;scrollbar-width:none}
+.log::-webkit-scrollbar{display:none}
+.log li{flex:0 0 auto;display:flex;align-items:baseline;gap:3px;border:1px solid var(--line);border-radius:7px;padding:0 7px;font-size:13px;background:var(--surface)}
+.log li .n{font-size:10px;color:var(--muted)}
+.log li b{font-family:ui-monospace,Menlo,monospace}
+.log li.last{border-color:var(--accent);background:var(--accent);color:var(--accent-ink)}.log li.last .n{color:var(--accent-ink)}
+.log li.empty{border:0;background:none;color:var(--muted)}
+.link{border:0;background:none;color:var(--accent);font:inherit;font-size:13px;padding:4px}
+.guide{background:var(--surface);border-radius:18px;padding:10px 12px;display:grid;gap:6px}
+.gh{display:flex;align-items:center;gap:8px}
+.step{font-size:12px;font-weight:800;color:var(--accent-ink);background:var(--accent);border-radius:999px;padding:1px 9px;white-space:nowrap}
+.gt{font-weight:800;font-size:15px;flex:1}
+.gx{font-size:13px;color:var(--muted);line-height:1.45}
+.hold{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:14px;font-weight:700;flex-wrap:wrap}
+.hold .link{font-weight:800;border:1px solid var(--accent);border-radius:999px;padding:2px 10px}
+.holdnote{flex-basis:100%;font-size:11px;color:var(--muted);font-weight:500}
+.okmark{font-size:12px;color:var(--ok);font-weight:800}
+.sw{display:inline-block;width:13px;height:13px;border-radius:3px;border:1px solid rgba(0,0,0,.35);vertical-align:-1px;margin:0 3px 0 2px}
+.seglabel{font-size:12px;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{border:1px solid var(--line);border-radius:9px;padding:2px 8px;font-size:14px;font-weight:700;background:var(--soft);display:flex;align-items:baseline;gap:4px}
+.chip small{font-family:ui-monospace,Menlo,monospace;font-size:10px;color:var(--muted);font-weight:600}
+.chip.done{opacity:.35}
+.chip.now{background:var(--mark);border-color:var(--mark);color:#fff}.chip.now small{color:#fff}
+.gb{display:flex;gap:6px}
+.gb button.p{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.gb button{flex:1;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-weight:700;font-size:12px;padding:0 4px}
+nav{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
+.lv{display:flex;flex-wrap:wrap;gap:4px;align-items:center;flex:1;font-size:12px;color:var(--muted)}
+.lv button{height:30px;padding:0 9px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:12px;font-weight:700;display:flex;align-items:center}
+.lv button.on{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.sols{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;max-height:132px;overflow-y:auto}
+.sols li{display:flex;align-items:center;gap:8px;background:var(--soft);border-radius:10px;padding:4px 6px 4px 10px}
+.sols li b{flex:1;font-family:ui-monospace,Menlo,monospace;font-size:15px}
+.sols li button{height:30px;padding:0 12px;border-radius:9px;border:1px solid var(--accent);background:var(--surface);color:var(--accent);font:inherit;font-weight:800;font-size:13px}
+#xHints{align-items:center}
+nav button{height:50px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:12.5px;font-weight:800;padding:0 2px;white-space:nowrap}
+nav button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+nav button.on{border:2px solid var(--accent);color:var(--accent)}
+.sheet-bg{position:fixed;inset:0;background:rgba(10,15,25,.45);display:flex;align-items:flex-end;justify-content:center;z-index:10}
+.sheet{background:var(--bg);width:100%;max-width:720px;max-height:82%;overflow-y:auto;border-radius:22px 22px 0 0;padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 14px);display:grid;gap:10px}
+.sh{display:flex;justify-content:space-between;align-items:center}
+.sh h2{margin:0;font-size:18px}
+.card{background:var(--surface);border-radius:16px;padding:12px;display:grid;gap:6px}
+.card h3{margin:0;font-size:15px}
+.card .sub{font-size:12px;color:var(--muted)}
+.card button,.sheet .wide{height:42px;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font:inherit;font-weight:800;font-size:14px}
+.card button.p,.sheet .wide.p{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.big{font-size:26px;font-weight:900;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+td{padding:3px 2px;border-bottom:1px solid var(--line)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="app">
+ <header>
+  <h1>3Dキューブ <span id="mode"></span></h1>
+  <div class="stats"><span><b id="moves">0</b> 手</span><span id="time">0:00.0</span></div>
+ </header>
+ <div class="stagewrap">
+  <div id="stage" role="img" aria-label="3Dキューブ。ステッカーをスワイプすると列が回り、背景をドラッグすると見る向きが変わります"></div>
+  <div class="corner tl">
+   <button type="button" class="round" id="undo" aria-label="アンドゥ"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5L3 9l4 4M3.5 9H12a5 5 0 010 10h-2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+   <button type="button" class="round" id="redo" aria-label="やり直し"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13 5l4 4-4 4M16.5 9H8a5 5 0 000 10h2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
+  <div class="corner tr"><button type="button" class="round" id="reset-view">視点を戻す</button></div>
+  <div class="toast" id="toast" hidden></div>
+  <span class="hint" id="hint">キューブをスワイプで回す<br>外側をドラッグで視点を変える</span>
+ </div>
+<div class="banner" id="banner" hidden><div class="t" id="bannerT"></div><div class="w" id="bannerW"></div><div class="row" id="bannerRow" hidden><button type="button" id="demoUndo">元に戻す</button><button type="button" class="p" id="demoKeep">このまま</button></div></div>
+ <section class="guide" id="guide" hidden>
+  <div class="gh"><span class="step" id="gStep"></span><span class="gt" id="gTitle"></span><button type="button" class="link" id="gClose">閉じる</button></div>
+  <div class="gx" id="gText"></div>
+  <div class="hold" id="gHold"></div>
+  <div class="seglabel" id="gSeg"></div>
+  <div class="chips" id="gChips"></div>
+  <div class="gb" id="gButtons"><button type="button" id="gOne">お手本で1手</button><button type="button" id="gAll">この段をお手本で</button><button type="button" id="gFull">通しで見る</button></div>
+  <div class="gb" id="gAuto" hidden><button type="button" id="autoPause">一時停止</button><button type="button" id="autoSpeed">はやく</button><button type="button" class="p" id="autoStop">やめる</button></div>
+ </section>
+ <section class="guide" id="cross" hidden>
+  <div class="gh"><div class="lv" id="xLv"></div><button type="button" class="link" data-x="close">閉じる</button></div>
+  <div class="gt" id="xSay"></div>
+  <div class="gb" id="xBtns"></div>
+  <div class="chips" id="xHints"></div>
+  <div id="xAns" hidden>
+   <div class="lv" id="xFront"></div>
+   <ol class="sols" id="xSols"></ol>
+   <div class="gx" id="xNote"></div>
+  </div>
+ </section>
+ <div class="strip"><ol class="log" id="log"></ol><button type="button" class="link" id="copy">コピー</button></div>
+ <nav>
+  <button type="button" class="primary" id="scramble">シャッフル</button>
+  <button type="button" id="nCross">クロス</button>
+  <button type="button" id="nGuide">ガイド</button>
+  <button type="button" id="nAlg">手順</button>
+  <button type="button" id="nPractice">練習</button>
+  <button type="button" id="nTime">タイム</button>
+ </nav>
+</div>
+<div class="sheet-bg" id="sheetBg" hidden><div class="sheet" id="sheet"></div></div>
+<script src="three.min.js"></script>
+<script src="core.js"></script>
+<script src="cross.js"></script>
+<script src="app.js"></script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script>
+</body></html>

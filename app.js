@@ -1,0 +1,355 @@
+// 画面と操作。計算とガイドの判断は core.js（window.Cube）
+(function(){
+'use strict';
+const C=window.Cube;
+const {apply,inv,isSolved,NAME,moveInfo,inLayer,wordOf,ALG}=C;
+const HEX={Y:0xFFD500,W:0xF4F4F4,G:0x009B48,B:0x0046AD,O:0xFF5800,R:0xC41E3A};
+const $=id=>document.getElementById(id);
+
+// ---------- 3D
+const stage=$('stage');
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));stage.appendChild(renderer.domElement);
+const scene=new THREE.Scene();const camera=new THREE.PerspectiveCamera(32,1,0.1,100);camera.position.set(0,0,10.5);
+scene.add(new THREE.AmbientLight(0xffffff,0.78));const dl=new THREE.DirectionalLight(0xffffff,0.38);dl.position.set(2,4,6);scene.add(dl);
+const root=new THREE.Group();scene.add(root);
+// 見る向き＝傾き(yaw/pitch)×持ち方(baseQ)。ガイドは持ち方を変えて「黄色が上・この面が手前」にする
+const DEF_VIEW={yaw:-0.5,pitch:0.5};let view={...DEF_VIEW};let baseQ=new THREE.Quaternion();
+function tiltQ(v){return new THREE.Quaternion().setFromEuler(new THREE.Euler(v.pitch,v.yaw,0,'XYZ'));}
+function applyView(){root.quaternion.copy(tiltQ(view)).multiply(baseQ);}
+applyView();
+let viewAnim=null;
+function frameQ(fr){const m=new THREE.Matrix4().makeBasis(new THREE.Vector3(...fr.r),new THREE.Vector3(...fr.u),new THREE.Vector3(...fr.f));return new THREE.Quaternion().setFromRotationMatrix(m).invert();}
+function animateView(toBase,toView,ms){const fq=baseQ.clone(),fv={...view},t0=performance.now();ms=reduce?1:(ms||450);
+ viewAnim={tick(now){const k=Math.min(1,(now-t0)/ms);const e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+  baseQ.copy(fq).slerp(toBase,e);view={yaw:fv.yaw+(toView.yaw-fv.yaw)*e,pitch:fv.pitch+(toView.pitch-fv.pitch)*e};applyView();if(k>=1)viewAnim=null;}};}
+
+const bodyMat=new THREE.MeshLambertMaterial({color:0x15171c});const bodyGeo=new THREE.BoxGeometry(0.97,0.97,0.97);
+const bodies=[];for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++){const b=new THREE.Mesh(bodyGeo,bodyMat);b.userData.p=[x,y,z];root.add(b);bodies.push(b);}
+function rrect(w,r){const s=new THREE.Shape();const h=w/2;s.moveTo(-h+r,-h);s.lineTo(h-r,-h);s.quadraticCurveTo(h,-h,h,-h+r);s.lineTo(h,h-r);s.quadraticCurveTo(h,h,h-r,h);s.lineTo(-h+r,h);s.quadraticCurveTo(-h,h,-h,h-r);s.lineTo(-h,-h+r);s.quadraticCurveTo(-h,-h,-h+r,-h);return new THREE.ShapeGeometry(s,4);}
+const stGeo=rrect(0.86,0.12);
+let state=C.solved();
+const stickers=state.map((st,i)=>{const m=new THREE.Mesh(stGeo,new THREE.MeshLambertMaterial({color:HEX[st.c]}));m.userData.i=i;root.add(m);return m;});
+const Z=new THREE.Vector3(0,0,1);
+// 選んだ部品のマスを囲む枠（ステッカーの子にして、回すと一緒に動く）
+const ringGeo=(()=>{const o=new THREE.Shape();const h=0.5,r=0.14;o.moveTo(-h+r,-h);o.lineTo(h-r,-h);o.quadraticCurveTo(h,-h,h,-h+r);o.lineTo(h,h-r);o.quadraticCurveTo(h,h,h-r,h);o.lineTo(-h+r,h);o.quadraticCurveTo(-h,h,-h,h-r);o.lineTo(-h,-h+r);o.quadraticCurveTo(-h,-h,-h+r,-h);
+ const i=new THREE.Path();const g=0.39,q=0.1;i.moveTo(-g+q,-g);i.lineTo(g-q,-g);i.quadraticCurveTo(g,-g,g,-g+q);i.lineTo(g,g-q);i.quadraticCurveTo(g,g,g-q,g);i.lineTo(-g+q,g);i.quadraticCurveTo(-g,g,-g,g-q);i.lineTo(-g,-g+q);i.quadraticCurveTo(-g,-g,-g+q,-g);o.holes.push(i);return new THREE.ShapeGeometry(o,4);})();
+const ringMat=new THREE.MeshBasicMaterial({color:0xE0337A});
+stickers.forEach(m=>{const r=new THREE.Mesh(ringGeo,ringMat);r.position.z=0.006;r.visible=false;m.add(r);m.userData.ring=r;});
+function markTarget(idx){stickers.forEach((m,i)=>m.userData.ring.visible=!!(idx&&idx.includes(i)));}
+function layout(){state.forEach((st,i)=>{const m=stickers[i];m.position.set(st.p[0]+st.n[0]*0.503,st.p[1]+st.n[1]*0.503,st.p[2]+st.n[2]*0.503);m.quaternion.setFromUnitVectors(Z,new THREE.Vector3(...st.n));m.material.color.setHex(HEX[st.c]);});
+ bodies.forEach(b=>{b.position.set(...b.userData.p);b.quaternion.identity();});}
+layout();
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;
+ const fitH=5.6/(2*Math.tan(camera.fov*Math.PI/360));camera.position.z=Math.max(fitH,fitH/camera.aspect);camera.updateProjectionMatrix();}
+new ResizeObserver(resize).observe(stage);resize();
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---------- 次の1手の矢印（キューブの上に出す）
+const arrowGrp=new THREE.Group();root.add(arrowGrp);arrowGrp.visible=false;
+(function(){const s=new THREE.Shape();const L=1.7,W=0.14,H=0.36,HL=0.5;
+ s.moveTo(-L/2,-W);s.lineTo(L/2-HL,-W);s.lineTo(L/2-HL,-H);s.lineTo(L/2,0);s.lineTo(L/2-HL,H);s.lineTo(L/2-HL,W);s.lineTo(-L/2,W);s.closePath();
+ const g=new THREE.ShapeGeometry(s);
+ const out=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xffffff}));out.scale.set(1.12,1.35,1);out.position.z=-0.001;
+ const fill=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xE0337A}));
+ arrowGrp.add(out,fill);})();
+function showArrow(m){if(!m){arrowGrp.visible=false;return;}
+ const mi=moveInfo(m);const axv=[0,0,0];axv[mi.ax]=1;const L=mi.layer===null?0:mi.layer;
+ // 回る段に接していて、いちばんこちらを向いている面に出す
+ const camDir=new THREE.Vector3(0,0,1).applyQuaternion(root.quaternion.clone().invert());
+ let best=null;for(const n of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]){if(n[mi.ax]!==0)continue;const d=n[0]*camDir.x+n[1]*camDir.y+n[2]*camDir.z;if(!best||d>best.d)best={n,d};}
+ const n=best.n;const c=[n[0]*1.56+axv[0]*L,n[1]*1.56+axv[1]*L,n[2]*1.56+axv[2]*L];
+ // 回る向き：軸×位置
+ const a=axv.map(v=>v*mi.t);const v=[a[1]*n[2]-a[2]*n[1],a[2]*n[0]-a[0]*n[2],a[0]*n[1]-a[1]*n[0]];
+ const X=new THREE.Vector3(...v).normalize(),N=new THREE.Vector3(...n),Y=new THREE.Vector3().crossVectors(N,X);
+ arrowGrp.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X,Y,N));arrowGrp.position.set(...c);arrowGrp.visible=true;}
+
+// ---------- 回す（アニメーションの順番待ち）
+let anim=null;const queue=[];
+function enqueue(m,dur,after){queue.push({m,dur,after});if(!anim)next();}
+function next(){const job=queue.shift();if(!job){onIdle();return;}const mi=moveInfo(job.m);const pivot=new THREE.Group();root.add(pivot);
+ arrowGrp.visible=false;
+ state.forEach((st,i)=>{if(inLayer(st.p,mi))pivot.attach(stickers[i]);});bodies.forEach(b=>{if(inLayer(b.userData.p,mi))pivot.attach(b);});
+ const ax=['x','y','z'][mi.ax];const target=mi.t*Math.PI/2;const dur=reduce?Math.min(job.dur,90):job.dur;const t0=performance.now();
+ anim={tick(now){const k=Math.min(1,(now-t0)/dur);const e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;pivot.rotation[ax]=target*e;
+  if(k>=1){[...pivot.children].forEach(c=>root.attach(c));root.remove(pivot);state=apply(state,job.m);layout();anim=null;job.after&&job.after();next();}}};}
+const busy=()=>!!(anim||queue.length||demo||auto);
+function loop(now){if(viewAnim)viewAnim.tick(now);if(anim)anim.tick(now);
+ if(arrowGrp.visible){const s=1+0.06*Math.sin(now/180);arrowGrp.scale.set(s,s,1);}
+ renderer.render(scene,camera);tickTimer();requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+
+// ---------- ゲームの状態
+let log=[],redo=[],t0=null,tEnd=null,scrambled=false,mode='full';
+function fmt(ms){const s=ms/1000;return Math.floor(s/60)+':'+(s%60).toFixed(1).padStart(4,'0');}
+function tickTimer(){if(cross){const now=performance.now();
+  const s=cross.phase==='read'?(now-cross.t0)/1000:cross.phase==='solve'?(now-cross.t1)/1000:cross.res?(cross.res.time||cross.read):0;
+  $('time').textContent=(cross.phase==='read'?'読み ':'')+s.toFixed(1);$('time').style.color=cross.phase==='read'&&s>15?'#E0337A':'';return;}
+ $('time').style.color='';const ms=t0?((tEnd||performance.now())-t0):0;$('time').textContent=fmt(ms);}
+const MODE_NAME=m=>m==='full'?'':m==='cross'?'クロス':'練習 '+m.slice(1)+'から';
+function doMove(m,{dur=220}={}){
+ if(scrambled&&!t0&&!'xyz'.includes(m[0])){t0=performance.now();tEnd=null;}
+ log.push(m);redo=[];guideOnMove(m);
+ enqueue(m,dur,()=>{checkSolved();crossAfterMove();save();});renderLog();hideHint();}
+function undo(){if(busy()||crossBusy()||!log.length)return;const m=log.pop();redo.push(m);guideDirty=true;enqueue(inv(m),180,()=>{crossAfterMove();save();});renderLog();}
+function redoMove(){if(busy()||crossBusy()||!redo.length)return;const m=redo.pop();log.push(m);guideDirty=true;enqueue(m,180,()=>{checkSolved();crossAfterMove();save();});renderLog();}
+function checkSolved(){if(queue.length||!scrambled)return;if(isSolved(state)){tEnd=performance.now();scrambled=false;
+ const turns=log.filter(m=>!'xyz'.includes(m[0])).length;const ms=t0?tEnd-t0:0;
+ const rec=addRecord(mode,ms,turns);toast(`完成！ ${turns}手${ms?'　'+fmt(ms):''}${rec?'　自己ベスト':''}`);}}
+function toast(t){const el=$('toast');el.textContent=t;el.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>el.hidden=true,4000);}
+function startFresh(m){log=[];redo=[];t0=null;tEnd=null;$('toast').hidden=true;mode=m;$('mode').textContent=MODE_NAME(m);}
+function scramble(){if(busy())return;if(cross)crossQuit();const seq=C.scrambleSeq(Math.random,22);startFresh('full');
+ seq.forEach((m,k)=>enqueue(m,reduce?40:70,k===seq.length-1?()=>{scrambled=true;guideDirty=true;save();}:null));renderLog();}
+function practice(step){if(busy())return;if(cross)crossQuit();const s=C.applyAll(C.solved(),C.scrambleSeq(Math.random,22));
+ const r=step<=1?{state:s}:C.autoSolve(s,step);state=r.state;layout();startFresh(step<=1?'full':'p'+step);scrambled=!isSolved(state);
+ guideDirty=true;renderLog();save();onIdle();}
+function resetCube(){if(busy())return;if(cross)crossQuit();state=C.solved();layout();startFresh('full');scrambled=false;guideDirty=true;renderLog();save();onIdle();}
+function renderLog(){const el=$('log');const turns=log.filter(m=>!'xyz'.includes(m[0])).length;$('moves').textContent=turns;
+ el.innerHTML=log.length?log.map((m,k)=>`<li${k===log.length-1?' class="last"':''}><span class="n">${k+1}</span><b>${m}</b></li>`).join(''):'<li class="empty">回すとここに1手ずつ記録される</li>';
+ el.scrollLeft=el.scrollWidth;$('undo').disabled=!log.length;$('redo').disabled=!redo.length;}
+function save(){if(cross)return;try{localStorage.setItem('cube-game',JSON.stringify({state,log,redo,scrambled,mode,guideOn,elapsed:t0?((tEnd||performance.now())-t0):null,done:!!tEnd}));}catch(e){}}
+function load(){try{const d=JSON.parse(localStorage.getItem('cube-game')||'null');if(!d||!Array.isArray(d.state)||d.state.length!==54)return;
+ state=d.state;log=d.log||[];redo=d.redo||[];scrambled=!!d.scrambled;mode=d.mode||'full';guideOn=!!d.guideOn;$('mode').textContent=MODE_NAME(mode);
+ if(d.elapsed!=null){t0=performance.now()-d.elapsed;if(d.done)tEnd=performance.now();}layout();}catch(e){}}
+function hideHint(){$('hint').hidden=true;}
+
+// ---------- タイムの記録
+function records(){try{return JSON.parse(localStorage.getItem('cube-records')||'[]');}catch(e){return [];}}
+function addRecord(m,ms,turns){if(!ms)return false;const all=records();const prev=all.filter(r=>r.mode===m);const best=prev.length?Math.min(...prev.map(r=>r.ms)):Infinity;
+ all.push({mode:m,ms,turns,at:Date.now()});try{localStorage.setItem('cube-records',JSON.stringify(all.slice(-500)));}catch(e){}return ms<best&&prev.length>0;}
+
+// ---------- 解き方ガイド
+let guideOn=false,G=null,gi=0,guideDirty=true;
+// 今の見え方で、黄色が上を向いていて、どの面がいちばん手前か（持ち方の番号）。黄色が上でなければ -1
+function viewK(state0){const frs=C.frames(state0||state);const q=root.quaternion;
+ const w=v=>new THREE.Vector3(...v).applyQuaternion(q);if(w(frs[0].u).y<0.5)return -1;
+ let best=-1,bd=-9;frs.forEach((fr,k)=>{const d=w(fr.f).z;if(d>bd){bd=d;best=k;}});return best;}
+function colorOfNormal(n){const t=state.find(t=>t.p.join()===n.join()&&t.n.join()===n.join());return t?t.c:null;}
+const SW={Y:'#FFD500',W:'#F4F4F4',G:'#009B48',B:'#0046AD',O:'#FF5800',R:'#C41E3A'};
+const dotc=c=>`<span class="sw" style="background:${SW[c]}"></span>${C.NAMEJ[c]}`;
+function alignTo(k){if(!G||k==null)return;animateView(frameQ(G.frames[k]),{...DEF_VIEW},900);setTimeout(viewChanged,reduce?0:920);}
+// 持ち替えの一歩は、向きが合ったら自動で次へ
+function advanceHolds(){if(!G)return;const vk=viewK();while(G.steps[gi]&&G.steps[gi].hold&&vk===G.steps[gi].k)gi++;}
+function guideOnMove(m){if(!guideOn||!G)return;const exp=G.steps[gi];
+ if(exp&&exp.hold&&G.steps[gi+1]&&G.steps[gi+1].model===m){gi+=2;}       // 向きを合わせずに次の手を回した：そのまま進める
+ else if(exp&&!exp.hold&&exp.model===m){gi++;}
+ else guideDirty=true;
+ if(gi>=G.steps.length)guideDirty=true;renderGuide();}
+function onIdle(){ // 回し終わって止まったとき
+ if(!guideOn){arrowGrp.visible=false;markTarget(null);return;}
+ if(guideDirty){G=C.guide(state,viewK());gi=0;guideDirty=false;
+  markTarget(G.target?state.map((t,i)=>t.p.join()===G.target.join()?i:-1).filter(i=>i>=0):null);}
+ advanceHolds();
+ const exp=G.steps[gi];showArrow(exp&&!exp.hold?exp.model:null);
+ renderGuide();}
+function viewChanged(){if(!guideOn||!G||busy())return;advanceHolds();const exp=G.steps[gi];showArrow(exp&&!exp.hold?exp.model:null);renderGuide();}
+function holdHtml(k,ok){const fr=G.frames[k==null?0:k];
+ const what=k==null?`${dotc(colorOfNormal(fr.u))}が上（手前はどの面でも）`:`${dotc(colorOfNormal(fr.u))}が上・${dotc(colorOfNormal(fr.f))}が手前`;
+ return `<span>持ち方：${what}</span>`+(ok?'<span class="okmark">今の向きでOK</span>':`<button type="button" class="link" id="gAlign">この向きにする</button>`);}
+function renderGuide(){const box=$('guide');box.hidden=!guideOn;$('nGuide').classList.toggle('on',guideOn);if(!guideOn)return;
+ if(!G)return; // 計算し直すのは onIdle（回し終わって止まったとき）だけ
+ if(isSolved(state)&&!scrambled&&!log.length){$('gStep').textContent='ガイド';$('gTitle').textContent='シャッフルして始めます';
+  $('gText').textContent='シャッフル（または練習）で崩すと、動画の7ステップに沿って、次に回す手を矢印で出します。黄色を上にして持つ解き方です。';
+  $('gSeg').textContent='';$('gChips').innerHTML='';$('gHold').innerHTML='';$('gButtons').hidden=true;return;}
+ $('gStep').textContent=G.step>=8?'完成':`ステップ${G.step}/7`;$('gTitle').textContent=G.title;
+ const cur=G.steps[gi];
+ $('gButtons').hidden=!cur||!!auto;
+ if(!cur){$('gText').textContent=G.text;$('gSeg').textContent='';$('gChips').innerHTML='';$('gHold').innerHTML='';return;}
+ $('gText').textContent=cur.hold?cur.say:(cur.say||G.text);
+ const vk=viewK();const ok=cur.k==null?vk>=0:vk===cur.k;
+ $('gHold').innerHTML=holdHtml(cur.k,ok)+(!ok&&!cur.hold?'<span class="holdnote">今の向きのままなら、言葉より矢印のとおりに回してください</span>':'');
+ const al=$('gAlign');if(al)al.onclick=()=>alignTo(cur.k==null?0:cur.k);
+ // 今の段（持ち替えなら、その次の段まで）を並べる
+ const segOf=i=>{let a=i,b=i;const c=G.steps[i];while(a>0&&!G.steps[a-1].hold&&G.steps[a-1].label===c.label&&G.steps[a-1].k===c.k)a--;while(b<G.steps.length-1&&!G.steps[b+1].hold&&G.steps[b+1].label===c.label&&G.steps[b+1].k===c.k)b++;return [a,b];};
+ let a,b;if(cur.hold){a=gi;b=G.steps[gi+1]?segOf(gi+1)[1]:gi;}else[a,b]=segOf(gi);
+ const lab=cur.hold?(G.steps[gi+1]?G.steps[gi+1].label:''):cur.label;
+ $('gSeg').textContent=(cur.hold?'向きを合わせたら：':'')+lab;
+ $('gChips').innerHTML=G.steps.slice(a,b+1).map((s,j)=>{const i=a+j;const cls=i<gi?' done':i===gi?' now':'';
+  return s.hold?`<span class="chip${cls}">持ち替え</span>`:`<span class="chip${cls}">${s.word.replace(/（2回のうち(\d)回目）/,'（$1/2）')}<small>${s.frameMove}</small></span>`;}).join('');
+ $('gOne').textContent=cur.hold?'この向きにする':'お手本で1手';}
+function toggleGuide(){if(!guideOn&&cross)crossQuit();guideOn=!guideOn;guideDirty=true;save();if(!busy())onIdle();renderGuide();if(!guideOn){arrowGrp.visible=false;markTarget(null);}}
+function guideOne(){if(busy()||!G||!G.steps[gi])return;const c=G.steps[gi];if(c.hold){alignTo(c.k);return;}doMove(c.model,{dur:420});}
+function guideAll(){if(busy()||!G||!G.steps[gi])return;let end=gi;if(G.steps[end].hold)end++;while(end+1<G.steps.length&&!G.steps[end+1].hold)end++;
+ if(G.steps[gi].hold)alignTo(G.steps[gi].k);
+ const rest=G.steps.slice(gi,end+1).filter(s=>!s.hold);const last=end+1>=G.steps.length;
+ rest.forEach(s=>{if(scrambled&&!t0)t0=performance.now();log.push(s.model);redo=[];enqueue(s.model,reduce?60:380,()=>{checkSolved();save();});});
+ gi=end+1;if(last)guideDirty=true;arrowGrp.visible=false;renderLog();renderGuide();}
+
+// ---------- 最初から最後まで通しのお手本（ガイドの案内どおりに、持ち替えも回して見せる）
+let auto=null;
+function startAuto(){if(busy())return;closeSheet();
+ if(!guideOn){guideOn=true;guideDirty=true;}
+ const needShuffle=isSolved(state);if(needShuffle)scramble();
+ auto={paused:false,fast:false,started:false};$('gAuto').hidden=false;$('gButtons').hidden=true;
+  $('autoPause').textContent='一時停止';$('autoSpeed').textContent='はやく';
+ setTimeout(autoStep,reduce?0:600);}
+function autoStep(){if(!auto)return;if(auto.paused)return;
+ if(anim||queue.length||viewAnim){setTimeout(autoStep,60);return;}
+ if(!auto.started){auto.started=true;scrambled=false;t0=null;tEnd=null;guideDirty=true;onIdle();} // タイムの記録には入れない
+ if(guideDirty)onIdle();
+ const sp=auto.fast?0.35:1;
+ if(!G||G.step===8){renderGuide();$('autoPause').hidden=true;$('autoSpeed').hidden=true;$('autoStop').textContent='閉じる';arrowGrp.visible=false;return;}
+ const cur=G.steps[gi];if(!cur){guideDirty=true;setTimeout(autoStep,60);return;}
+ if(cur.hold){alignTo(cur.k);setTimeout(()=>{if(!auto)return;const before=gi;advanceHolds();if(gi===before&&G.steps[gi]&&G.steps[gi].hold)gi++;renderGuide();autoStep();},(reduce?50:1300)*sp);return;}
+ showArrow(cur.model);
+ setTimeout(()=>{if(!auto||auto.paused)return;arrowGrp.visible=false;doMove(cur.model,{dur:(reduce?60:480)*sp});setTimeout(autoStep,(reduce?80:300)*sp);},(reduce?50:650)*sp);}
+function stopAuto(){auto=null;$('gAuto').hidden=true;$('autoPause').hidden=false;$('autoSpeed').hidden=false;$('autoStop').textContent='やめる';if(!busy())onIdle();}
+
+// ---------- 手順集（お手本の再生）
+let demo=null;
+function playDemo(key){const a=ALG[key];if(busy())return;closeSheet();
+ const frs=C.frames(state);const vk=viewK();const k=vk<0?0:vk;const fr=frs[k];
+ const snap={state:state.slice(),log:log.slice(),redo:redo.slice()};
+ const moves=[];a.moves.forEach((m,i)=>{if(m.endsWith('2')){const prev=a.moves.slice(0,i).reverse().find(x=>x[0]===m[0]&&!x.endsWith('2'));const one=prev&&prev.endsWith("'")?m[0]+"'":m[0];moves.push(one,one);}else moves.push(m);});
+ demo={snap,moves,key,k};
+ const B=$('banner');B.hidden=false;$('bannerRow').hidden=true;$('bannerT').textContent=a.name;$('bannerW').textContent=vk<0?'黄色が上に見える向きにしてから見ると、言い方と合います':`${C.NAMEJ[colorOfNormal(fr.f)]}が手前の向きで回します`;
+ let i=0;const step=()=>{if(i>=moves.length){$('bannerT').textContent=a.name+'　おわり';$('bannerW').textContent='';$('bannerRow').hidden=false;arrowGrp.visible=false;return;}
+  const fm=moves[i];const mm=C.frameMoveToModel(fm,fr);$('bannerT').textContent=`${a.name}　${i+1}/${moves.length}`;$('bannerW').textContent=wordOf(fm);
+  showArrow(mm);setTimeout(()=>{arrowGrp.visible=false;enqueueDemo(mm,()=>{i++;setTimeout(step,reduce?0:350);});},reduce?100:650);};
+ setTimeout(step,reduce?0:500);}
+function enqueueDemo(m,after){queue.push({m,dur:reduce?60:520,after});if(!anim)next();}
+function endDemo(keep){if(!demo||anim||queue.length)return;
+ if(!keep){state=demo.snap.state;log=demo.snap.log;redo=demo.snap.redo;layout();}
+ else{const mv=demo.moves.map(m=>C.frameMoveToModel(m,C.frames(demo.snap.state)[demo.k]));log=log.concat(mv);redo=[];}
+ demo=null;$('banner').hidden=true;guideDirty=true;renderLog();save();onIdle();}
+
+// ---------- 下から出る画面
+function openSheet(html){$('sheet').innerHTML=html;$('sheetBg').hidden=false;}
+function closeSheet(){$('sheetBg').hidden=true;$('sheet').innerHTML='';}
+$('sheetBg').addEventListener('click',e=>{if(e.target===$('sheetBg'))closeSheet();});
+const head=t=>`<div class="sh"><h2>${t}</h2><button type="button" class="link" data-close>閉じる</button></div>`;
+function words(ms){return ms.map(m=>`<span class="chip">${wordOf(m)}<small>${m}</small></span>`).join('');}
+function openAlg(){openSheet(head('手順')+`<div class="card"><h3>最初から最後まで通しのお手本</h3><div class="sub">ガイドの7ステップどおりに、持ち替えも見せながら6面そろうまで回します。そろっているときはシャッフルしてから始めます。</div><button type="button" class="p" data-auto>通しで見る</button></div><div class="sub" style="font-size:12px;color:var(--muted)">黄色を上にして持った向きで回します。「見る」で今のキューブでゆっくり回して見せ、最後に元に戻せます。</div>`+
+ [['RS','ステップ2・3で使う'],['LS','ステップ2・3で使う'],['YC','ステップ4：黄色の十字'],['SUNE','ステップ5・6・7で使う'],['S6','ステップ6：コーナーの入れ替え'],['LSUNE','ステップ7で使う']]
+ .map(([k,use])=>`<div class="card"><h3>${ALG[k].name}</h3><div class="sub">${use}</div><div class="chips">${words(ALG[k].moves)}</div><button type="button" data-demo="${k}">見る</button></div>`).join(''));}
+function openPractice(){const names=['','白の十字','白のコーナー','真ん中の段','黄色の十字','黄色の面','黄色コーナーの側面','黄色エッジの側面'];
+ openSheet(head('練習')+`<div class="sub" style="font-size:12px;color:var(--muted)">選んだステップの手前までそろえた状態から始めます。形は毎回変わります。</div>`+
+ `<div class="grid2">${[1,2,3,4,5,6,7].map(n=>`<button type="button" class="wide${n===1?' p':''}" data-practice="${n}">${n===1?'最初から（シャッフル）':'ステップ'+n+'から<br><small>'+names[n]+'</small>'}</button>`).join('')}
+ <button type="button" class="wide" data-reset>そろった状態に戻す</button></div>`);
+ $('sheet').querySelectorAll('.grid2 .wide').forEach(b=>b.style.height='auto'),$('sheet').querySelectorAll('.grid2 .wide').forEach(b=>b.style.padding='8px');}
+function openTime(){const all=records();const modes=['full','p2','p3','p4','p5','p6','p7'];
+ const cards=modes.map(m=>{const r=all.filter(x=>x.mode===m);if(!r.length)return '';const best=Math.min(...r.map(x=>x.ms));const last5=r.slice(-5);const avg=last5.reduce((a,x)=>a+x.ms,0)/last5.length;
+  const rows=r.slice(-10).reverse().map(x=>{const d=new Date(x.at);return `<tr><td>${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}</td><td>${fmt(x.ms)}</td><td>${x.turns}手</td></tr>`;}).join('');
+  return `<div class="card"><h3>${m==='full'?'最初から（シャッフル）':'練習：ステップ'+m.slice(1)+'から'}</h3><div class="grid2"><div><div class="sub">自己ベスト</div><div class="big">${fmt(best)}</div></div><div><div class="sub">直近${last5.length}回の平均</div><div class="big">${fmt(avg)}</div></div></div><table>${rows}</table></div>`;}).join('');
+ openSheet(head('タイム')+(cards||'<div class="card"><div class="sub">シャッフルしてから6面そろえると、ここにタイムが残ります。</div></div>'));}
+$('sheet').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.hasAttribute('data-close'))closeSheet();
+ else if(t.dataset.demo)playDemo(t.dataset.demo);
+ else if(t.hasAttribute('data-auto'))startAuto();
+ else if(t.dataset.practice){closeSheet();const n=+t.dataset.practice;n===1?scramble():practice(n);}
+ else if(t.hasAttribute('data-reset')){closeSheet();resetCube();}});
+
+// ---------- クロス練習（白を下にして、クロスの最短を読む練習）。計算は cross.js（window.CrossCore）
+const X=window.CrossCore;
+const LV=[['any','おまかせ'],[5,'5手'],[6,'6手'],[7,'7手'],[8,'8手']];
+let cross=null; // {lv,base,phase:'read'|'solve'|'done',t0,read,t1,front,hints,res,sol}
+const crossBusy=()=>!!(cross&&(cross.phase==='read'||cross.phase==='demo'));
+const toX=s=>X.stickers.map(st=>{const t=s.find(t=>t.p.join()===st.c.join()&&t.n.join()===st.n.join());return t.c;});
+const crossTurns=()=>log.length;
+// 白のエッジ4つが白センターの側で、横の色もセンターと合っているか（真ん中の列を回していても見る）
+function crossSolvedNow(s){const wc=s.find(t=>t.c==='W'&&t.p.filter(v=>v===0).length===2).n;let n=0;
+ for(const t of s){if(t.c!=='W'||t.p.filter(v=>v===0).length!==1)continue;if(t.n.join()!==wc.join())return false;
+  const o=s.find(u=>u!==t&&u.p.join()===t.p.join());const cc=s.find(u=>u.p.join()===o.n.join()&&u.n.join()===o.n.join());if(cc.c!==o.c)return false;n++;}
+ return n===4;}
+function crossRecs(){try{return JSON.parse(localStorage.getItem('cube-cross')||'[]');}catch(e){return [];}}
+function crossNew(lv){if(busy())return;closeSheet();if(guideOn)toggleGuide();
+ lv=lv===undefined?(cross?cross.lv:'any'):lv;let pick=null;
+ for(let i=0;i<4000;i++){const sc=X.scramble(20);const d=X.crossDist(X.applyMoves(X.solved(),sc));if(lv==='any'||d===lv){pick=sc;break;}if(!pick)pick=sc;}
+ const s=C.applyAll(C.solved(),pick.map(m=>X.MOVES[m].name));
+ cross={lv,base:s,scr:pick,front:cross?cross.front:0,hints:cross?cross.hints:false};crossStart();}
+function crossStart(){state=cross.base.slice();layout();startFresh('cross');scrambled=false;
+ Object.assign(cross,{phase:'read',t0:performance.now(),read:0,t1:null,res:null,sol:null});renderLog();renderCross();hideHint();}
+function crossRead(){if(!cross||cross.phase!=='read')return;cross.read=(performance.now()-cross.t0)/1000;cross.phase='solve';cross.t1=performance.now();renderCross();}
+function crossAfterMove(){if(!cross||cross.phase!=='solve'||queue.length)return;
+ if(crossSolvedNow(state)){crossFinish(true);return;}renderCross();}
+function crossFinish(ok){if(cross.phase==='read')cross.read=(performance.now()-cross.t0)/1000;
+ const opt=X.crossDist(toX(cross.base));const mine=ok?crossTurns():null;
+ cross.phase='done';cross.res={ok,mine,opt,time:cross.t1?(performance.now()-cross.t1)/1000:0};
+ const all=crossRecs();all.push({opt,mine,read:+cross.read.toFixed(1),at:Date.now()});try{localStorage.setItem('cube-cross',JSON.stringify(all.slice(-300)));}catch(e){}
+ if(ok)toast(`クロス完成 ${mine}手（最短 ${opt}手）`);renderCross();}
+function crossSol(){if(!cross.sol)cross.sol=X.solutions(toX(cross.base),12);return cross.sol;}
+// 手前の色：0緑 1オレンジ 2青 3赤（白が下のまま持ち替える）
+function crossFront(k){if(!cross||cross.phase==='demo')return;cross.front=k;const fr=C.frames(cross.base)[k];
+ animateView(frameQ(fr),{...DEF_VIEW},700);renderCross();}
+// 最短手順を、問題の形から矢印つきで回して見せる
+function crossShow(i){if(busy()||!cross)return;const p=crossSol().list[i];if(!p)return;
+ state=cross.base.slice();layout();log=[];redo=[];renderLog();$('toast').hidden=true;const back=cross.phase;cross.phase='demo';renderCross();
+ let j=0;const step=()=>{if(!cross||cross.phase!=='demo')return;if(j>=p.length){arrowGrp.visible=false;cross.phase=back==='done'?'done':back;cross.demoSay=null;if(back!=='done')crossFinish(false);else renderCross();return;}
+  const m=X.MOVES[p[j]].name;showArrow(m);
+  cross.demoSay=`見せています　${j+1}/${p.length}手目：${X.MOVES[X.renameForFront(p[j],cross.front)].name}`;renderCross();
+  setTimeout(()=>{arrowGrp.visible=false;queue.push({m,dur:reduce?60:460,after:()=>{j++;setTimeout(step,reduce?0:250);}});if(!anim)next();},reduce?60:700);};
+ setTimeout(step,reduce?0:350);}
+function crossQuit(){cross=null;$('cross').hidden=true;$('nCross').classList.remove('on');startFresh('full');renderLog();save();}
+const CN={W:'白',Y:'黄',G:'緑',B:'青',O:'オレンジ',R:'赤'};
+const sw=c=>`<span class="sw" style="background:${SW[c]}"></span>`;
+function renderCross(){const box=$('cross');$('nCross').classList.toggle('on',!!cross);box.hidden=!cross;if(!cross)return;
+ const ph=cross.phase,res=cross.res;
+ $('xLv').innerHTML=LV.map(([v,l])=>`<button type="button" data-xlv="${v}" class="${cross.lv==v?'on':''}">${l}</button>`).join('');
+ let say='';
+ if(ph==='read')say='読み切るまで回さない。手順が決まったら「読めた」を押して、指で回す';
+ else if(ph==='solve'){const d=X.needsOnlyD(toX(state));say=d?`形はできています。下を回して合わせる（${d}）`:'指で回してクロスを作る';}
+ else if(ph==='demo')say=cross.demoSay||'最短の手順を回して見せます';
+ else say=res.ok?`クロス完成　${res.mine}手（最短 ${res.opt}手）${res.mine===res.opt?'　最短で揃えた':''}`:`最短は ${res.opt}手`;
+ $('xSay').textContent=say;
+ const B=[];
+ if(ph==='read')B.push('<button type="button" class="p" data-x="read">読めた</button>','<button type="button" data-x="give">答えを見る</button>');
+ if(ph==='solve')B.push('<button type="button" data-x="retry">最初から</button>','<button type="button" data-x="give">答えを見る</button>');
+ if(ph==='done')B.push('<button type="button" class="p" data-x="new">次の問題</button>','<button type="button" data-x="retry">同じ問題</button>');
+ $('xBtns').innerHTML=B.join('');
+ // ヒント
+ const hs=X.pieceHints(toX(state));
+ $('xHints').innerHTML=`<button type="button" class="link" data-x="hint">${cross.hints?'あと何手を隠す':'あと何手？'}</button>`+(cross.hints?hs.map(h=>`<span class="chip">${sw('W')}${sw(h.color)}${CN[h.color]}<small>${h.moves===0?'下にある':'あと'+h.moves+'手'}</small></span>`).join(''):'');
+ // 答え
+ const show=ph==='done'||ph==='demo';$('xAns').hidden=!show;
+ if(show){const s=crossSol();const fr=C.frames(cross.base);
+  $('xFront').innerHTML='手前：'+[0,1,2,3].map(k=>{const c=colorOfCenter(cross.base,fr[k].f);return `<button type="button" data-xf="${k}" class="${cross.front===k?'on':''}">${sw(c)}${CN[c]}</button>`;}).join('');
+  $('xSols').innerHTML=s.list.map((p,i)=>`<li><b>${p.map(m=>X.MOVES[X.renameForFront(m,cross.front)].name).join(' ')}</b><button type="button" data-xs="${i}" ${ph==='demo'?'disabled':''}>見る</button></li>`).join('');
+  const r=crossRecs().filter(x=>x.mine!=null);const best=r.filter(x=>x.mine===x.opt).length;
+  $('xNote').textContent=`最短の手順 ${s.total}通り${s.total>s.list.length?'（'+s.list.length+'通りを表示）':''}。読んだ時間 ${cross.read.toFixed(1)}秒。これまで ${r.length}問中 ${best}問を最短で。`;}
+}
+function colorOfCenter(s,n){const t=s.find(t=>t.p.join()===n.join()&&t.n.join()===n.join());return t?t.c:'W';}
+$('cross').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||!cross)return;
+ if(b.dataset.xlv)crossNew(b.dataset.xlv==='any'?'any':+b.dataset.xlv);
+ else if(b.dataset.xf)crossFront(+b.dataset.xf);
+ else if(b.dataset.xs)crossShow(+b.dataset.xs);
+ else if(b.dataset.x==='read')crossRead();
+ else if(b.dataset.x==='give'){if(cross.phase!=='demo')crossFinish(false);}
+ else if(b.dataset.x==='retry'){if(!busy())crossStart();}
+ else if(b.dataset.x==='new')crossNew();
+ else if(b.dataset.x==='hint'){cross.hints=!cross.hints;renderCross();}
+ else if(b.dataset.x==='close')crossQuit();});
+
+// ---------- ボタン
+$('nCross').onclick=()=>cross?crossQuit():crossNew();
+$('scramble').onclick=scramble;$('undo').onclick=undo;$('redo').onclick=redoMove;
+$('gFull').onclick=startAuto;$('autoStop').onclick=stopAuto;$('autoPause').onclick=()=>{if(!auto)return;auto.paused=!auto.paused;$('autoPause').textContent=auto.paused?'つづける':'一時停止';if(!auto.paused)autoStep();};$('autoSpeed').onclick=()=>{if(!auto)return;auto.fast=!auto.fast;$('autoSpeed').textContent=auto.fast?'ゆっくり':'はやく';};
+$('nGuide').onclick=toggleGuide;$('gClose').onclick=toggleGuide;$('gOne').onclick=guideOne;$('gAll').onclick=guideAll;
+$('nAlg').onclick=openAlg;$('nPractice').onclick=openPractice;$('nTime').onclick=openTime;
+$('demoUndo').onclick=()=>endDemo(false);$('demoKeep').onclick=()=>endDemo(true);
+$('reset-view').onclick=()=>{animateView(baseQ.clone(),{...DEF_VIEW});setTimeout(viewChanged,reduce?0:470);};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(log.join(' '));$('copy').textContent='コピーした';setTimeout(()=>$('copy').textContent='コピー',1500);}catch(e){$('copy').textContent='コピーできない';}};
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redoMove():undo();}});
+
+// ---------- 指の操作：ステッカーをスワイプで回す、外側をドラッグで見る向きを変える
+const pickBox=new THREE.Mesh(new THREE.BoxGeometry(3,3,3),new THREE.MeshBasicMaterial());pickBox.visible=false;root.add(pickBox);
+const ray=new THREE.Raycaster();const ndc=new THREE.Vector2();let drag=null;
+function hit(e){const r=stage.getBoundingClientRect();ndc.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(ndc,camera);const h=ray.intersectObject(pickBox,false)[0];if(!h)return null;const q=root.worldToLocal(h.point.clone());const fn=h.face.normal;
+ const n=[Math.round(fn.x),Math.round(fn.y),Math.round(fn.z)];const p=[q.x,q.y,q.z].map((v,k)=>n[k]?n[k]:Math.max(-1,Math.min(1,Math.round(v))));
+ const k=state.findIndex(t=>t.p.join()===p.join()&&t.n.join()===n.join());return k<0?null:k;}
+function toScreen(v){const p=new THREE.Vector3(...v).applyMatrix4(root.matrixWorld).project(camera);const r=stage.getBoundingClientRect();return [(p.x+1)/2*r.width,(1-p.y)/2*r.height];}
+stage.addEventListener('pointerdown',e=>{if(demo||auto)return;stage.setPointerCapture(e.pointerId);let i=busy()?null:hit(e);
+ if(i!==null&&crossBusy()){if(cross.phase==='read')toast('「読めた」を押してから回す');i=null;}
+ drag={x:e.clientX,y:e.clientY,i,yaw:view.yaw,pitch:view.pitch,done:false};});
+stage.addEventListener('pointermove',e=>{if(!drag||drag.done)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+ if(drag.i===null){if(viewAnim)return;view.yaw=drag.yaw+dx*0.01;view.pitch=Math.max(-1.35,Math.min(1.35,drag.pitch+dy*0.01));applyView();hideHint();return;}
+ if(Math.hypot(dx,dy)<14)return;drag.done=true;
+ const st=state[drag.i];const n=st.n;const p=st.p;const c=toScreen(p.map((v,k)=>v+n[k]*0.5));
+ let best=null;for(let k=0;k<3;k++){if(n[k])continue;const e3=[0,0,0];e3[k]=1;const q=toScreen(p.map((v,j)=>v+n[j]*0.5+e3[j]*0.5));const sx=q[0]-c[0],sy=q[1]-c[1];const len=Math.hypot(sx,sy)||1;const d=(sx*dx+sy*dy)/len/Math.hypot(dx,dy);if(!best||Math.abs(d)>Math.abs(best.d))best={k,d};}
+ const v=[0,0,0];v[best.k]=Math.sign(best.d);
+ const a=[n[1]*v[2]-n[2]*v[1],n[2]*v[0]-n[0]*v[2],n[0]*v[1]-n[1]*v[0]];const ax=a.findIndex(x=>x!==0);const t=a[ax];
+ const m=NAME[ax+'|'+p[ax]+'|'+t];if(m)doMove(m);});
+const end=()=>{if(drag&&drag.i===null)viewChanged();drag=null;};
+stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);
+
+load();renderLog();if(log.length)hideHint();onIdle();
+window.__cube={get cross(){return cross;},crossNew,crossRead,crossShow,align:k=>alignTo(k),get state(){return state;},get guide(){return G;},get gi(){return gi;},doMove,busy,toggleGuide,practice,playDemo,endDemo,scramble};
+})();
