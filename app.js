@@ -73,7 +73,8 @@ function next(){const job=queue.shift();if(!job){onIdle();return;}const mi=moveI
  anim={tick(now){const k=Math.min(1,(now-t0)/dur);const e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;pivot.rotation[ax]=target*e;
   if(k>=1){[...pivot.children].forEach(c=>root.attach(c));root.remove(pivot);state=apply(state,job.m);layout();anim=null;job.after&&job.after();next();}}};}
 const busy=()=>!!(anim||queue.length||demo||auto);
-function loop(now){if(viewAnim)viewAnim.tick(now);if(anim)anim.tick(now);
+let crossTick=0;
+function loop(now){if(viewAnim)viewAnim.tick(now);if(anim)anim.tick(now);crossWatchView();
  if(arrowGrp.visible){const s=1+0.06*Math.sin(now/180);arrowGrp.scale.set(s,s,1);}
  renderer.render(scene,camera);tickTimer();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
@@ -312,13 +313,17 @@ function renderCross(){renderLv();const box=$('cross');document.querySelector('.
  // 答え：選んだ手順を1行で（済み・今の手）
  $('xAns').hidden=!show;$('xMore').hidden=!(show&&cross.more);
  if(show){const s=crossSol(),g=cross.g,sel=g?g.sel:0,p=s.list[sel];
-  $('xSteps').innerHTML=`<span class="seglabel">最短 ${s.length}手</span>`+p.map((m,i)=>{const cls=g&&i<g.i?' done':g&&i===g.i?' now':'';return `<span class="chip${cls}">${X.MOVES[X.renameForFront(m,cross.front)].name}</span>`;}).join('');
+  const fr=C.frames(state)[cross.front],fc=colorOfCenter(state,fr.f),rc=colorOfCenter(state,fr.r);
+  $('xSteps').innerHTML=`<span class="seglabel" style="flex-basis:100%">手前${sw(fc)}${CN[fc]}・右${sw(rc)}${CN[rc]}の向きで　最短 ${s.length}手</span>`+p.map((m,i)=>{const cls=g&&i<g.i?' done':g&&i===g.i?' now':'';return `<span class="chip${cls}">${X.MOVES[X.renameForFront(m,cross.front)].name}</span>`;}).join('');
   if(cross.more){const fr=C.frames(cross.base);
    $('xFront').innerHTML='手前：'+[0,1,2,3].map(k=>{const c=colorOfCenter(cross.base,fr[k].f);return `<button type="button" data-xf="${k}" class="${cross.front===k?'on':''}">${sw(c)}${CN[c]}</button>`;}).join('');
    $('xSols').innerHTML=s.list.map((q,i)=>`<li><b>${q.map(m=>X.MOVES[X.renameForFront(m,cross.front)].name).join(' ')}</b><button type="button" data-xs="${i}" ${ph==='demo'?'disabled':''}>${i===sel?'ガイド中':'これで'}</button></li>`).join('');
    const r=crossRecs().filter(x=>x.mine!=null);const best=r.filter(x=>x.mine===x.opt).length;
    $('xNote').textContent=`最短の手順 ${s.total}通り${s.total>s.list.length?'（'+s.list.length+'通りを表示）':''}。読んだ時間 ${cross.read.toFixed(1)}秒。これまで ${r.length}問中 ${best}問を最短で。`;}}
 }
+// 見ている向きが変わったら、答えの手順をその向きの言い方（R＝いま右に見えている面）に書き換える
+function crossWatchView(){if(!cross||!(cross.phase==='done'||cross.phase==='demo'))return;if(++crossTick%8)return;
+ const k=viewK(state);if(k>=0&&k!==cross.front){cross.front=k;renderCross();}}
 // 答えのガイド：問題の形に戻して、選んだ最短手順の次の1手を矢印で出す。指で回すと進む
 function crossGuide(sel){if(busy()||!cross)return;state=cross.base.slice();layout();log=[];redo=[];renderLog();$('toast').hidden=true;
  cross.g={sel,i:0,half:null};cross.phase='done';renderCross();crossArrow();}
