@@ -208,6 +208,29 @@
     });
     return cand;
   }
+  // ---- 手順を、まとまりに区切る（持ち方の言い方の手の名前の並び → [{n:手数, name:名前 or ''}]）。名前はセクシーなど本当に呼ばれているものだけ
+  // 言い方はガイド（core.js）と同じ：U R U' R' が「右回りの逆セクシー」
+  var CHUNK4 = {
+    "R U R' U'": '右回りのセクシー', "U R U' R'": '右回りの逆セクシー',
+    "L' U' L U": '左回りのセクシー', "U' L' U L": '左回りの逆セクシー',
+    "R' F R F'": 'スレッジハンマー', "F R' F' R": 'ヘッジスラマー',
+    "L F' L' F": '左のスレッジハンマー', "F' L F L'": '左のヘッジスラマー'
+  };
+  // R U R' のような3手は名前が無いので、かっこでまとめるだけ（名前は出さない。たーやん 12/2「記号見ればわかる」）
+  var CHUNK3 = { R: 1, "R'": 1, L: 1, "L'": 1, F: 1, "F'": 1 };
+  var invName = function (n) { return n.endsWith("'") ? n.slice(0, -1) : n.endsWith('2') ? n : n + "'"; };
+  function chunks(names) {
+    var out = [], i = 0;
+    while (i < names.length) {
+      var four = names.slice(i, i + 4).join(' ');
+      if (names.length - i >= 4 && CHUNK4[four]) { out.push({ n: 4, name: CHUNK4[four] }); i += 4; continue; }
+      var a = names[i];
+      if (names.length - i >= 3 && CHUNK3[a] && names[i + 1][0] === 'U' && names[i + 2] === invName(a)) { out.push({ n: 3, name: '' }); i += 3; continue; }
+      out.push({ n: 1, name: '' }); i++;
+    }
+    return out;
+  }
+
   // ---- 最後の段（2ルック）。手順は持ち方の言い方（R U ...）。y や r を使わないものだけ
   var ALG = {
     oll1: [['十字（横一列から）', "F R U R' U' F'"], ['十字（L字から）', "F U R U' R' F'"]],
@@ -303,5 +326,5 @@
     return { steps: steps, solved: X.solved().join('') === col.join('') };
   }
 
-  root.CFOP = { solve: solve, ALG: ALG, F2L_ALGS: F2L_ALGS, mirror: mirror, slotDone: slotDone, f2lDone: f2lDone, SLOT: SLOT, track: track, buildTab: buildTab };
+  root.CFOP = { solve: solve, chunks: chunks, ALG: ALG, F2L_ALGS: F2L_ALGS, mirror: mirror, slotDone: slotDone, f2lDone: f2lDone, SLOT: SLOT, track: track, buildTab: buildTab };
 })(typeof window !== 'undefined' ? window : globalThis);

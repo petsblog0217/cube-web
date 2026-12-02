@@ -408,11 +408,17 @@ function renderCF(){const box=$('cfop');$('nCfop').classList.toggle('on',!!cf);b
  else if(t.y)say=`持ち替え ${t.y}：${CNM[HOLDC[t.hold]]}を手前に（白は下のまま）`;
  else{const idx=T.filter((x,i)=>x.si===si&&!x.y&&i<g.i).length+1,n=st.moves.length;say=`${st.label}　${idx}/${n}手目`+(g.half?'（あと1回）':'');}
  $('cfSay').textContent=say;
- const chips=T.map((x,i)=>({x,i})).filter(o=>o.x.si===si).map(({x,i})=>{const cls=i<g.i?' done':i===g.i&&!g.off?' now':'';
-  return x.y?`<span class="chip${cls}">持ち替え ${x.y}</span>`:`<span class="chip${cls}">${x.nm}</span>`;}).join('');
+ const own=T.map((x,i)=>({x,i})).filter(o=>o.x.si===si);
+ const chip=({x,i})=>{const cls=i<g.i?' done':i===g.i&&!g.off?' now':'';return x.y?`<span class="chip${cls}">持ち替え ${x.y}</span>`:`<span class="chip${cls}">${x.nm}</span>`;};
+ let chips;
+ if(st.label.startsWith('F2L')){ // F2L は、名前のあるまとまり（右回りの逆セクシーなど）だけ寄せて、下に名前を出す
+  const ys=own.filter(o=>o.x.y),ms=own.filter(o=>!o.x.y);let k=0;
+  chips=ys.map(chip).join('')+window.CFOP.chunks(st.names).map(c=>{const part=ms.slice(k,k+c.n);k+=c.n;
+   return c.name?`<span class="cgrp"><span class="crow">${part.map(chip).join('')}</span><span class="cname">${c.name}</span></span>`:part.map(chip).join('');}).join('');
+ }else chips=own.map(chip).join('');
  const hc=HOLDC[st.hold];
  $('cfLine').innerHTML=`<span class="seglabel" style="flex-basis:100%">${st.label}${st.note?'（'+st.note+'）':''}　手前${sw(hc)}${CNM[hc]}の持ち方で</span>`+chips;
- const nx=cf.steps[si+1];$('cfNext').textContent=nx?`次：${nx.label}　${nx.rot?nx.rot+' ':''}${nx.names.join(' ')}`:'';
+ const nx=cf.steps[si+1];$('cfNext').innerHTML=nx?`次：${nx.label}　${nx.rot?nx.rot+' ':''}${cfParen(nx)}`:'';
  const B=[];
  if(t&&!cf.auto)B.push(t.y?'<button type="button" class="p" data-c="y">持ち替える</button>':'<button type="button" data-c="one">お手本で1手</button>','<button type="button" data-c="all">通しで見る</button>');
  if(cf.auto)B.push('<button type="button" data-c="stop">止める</button>');
@@ -420,7 +426,10 @@ function renderCF(){const box=$('cfop');$('nCfop').classList.toggle('on',!!cf);b
  $('cfBtns').innerHTML=B.join('');
  $('cfLinks').innerHTML='<button type="button" class="link" data-c="close">CFOP を閉じる</button><button type="button" class="link" data-c="more">'+(cf.more?'全部の手順を閉じる':'全部の手順')+'</button>';
  $('cfAll').hidden=!cf.more;
- if(cf.more)$('cfAll').innerHTML=`<li><span>持ち方</span><b>白を下・緑を手前</b></li>`+cf.steps.map((x,i)=>`<li class="${i===si?'cur':''}"><span>${x.label}</span><b>${x.rot?x.rot+' ':''}${x.names.join(' ')}</b></li>`).join('');}
+ if(cf.more)$('cfAll').innerHTML=`<li><span>持ち方</span><b>白を下・緑を手前</b></li>`+cf.steps.map((x,i)=>`<li class="${i===si?'cur':''}"><span>${x.label}</span><b>${x.rot?x.rot+' ':''}${cfParen(x)}</b></li>`).join('');}
+// 全部の手順の一覧：F2L は攻略本と同じく、まとまりをかっこで区切る
+function cfParen(st){if(!st.label.startsWith('F2L'))return st.names.join(' ');let k=0;
+ return window.CFOP.chunks(st.names).map(c=>{const p=st.names.slice(k,k+c.n).join(' ');k+=c.n;return c.n>1?'<span class="nw">('+p+')</span>':p;}).join(' ');}
 $('cfop').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||!cf)return;const c=b.dataset.c;
  if(c==='one')cfOne();else if(c==='y')cfDoY();else if(c==='all')cfAll();else if(c==='stop'){cf.auto=false;renderCF();}
  else if(c==='restart')cfRestart();else if(c==='new')cfNew();else if(c==='close')cfQuit();else if(c==='more'){cf.more=!cf.more;renderCF();}});
