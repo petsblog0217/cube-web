@@ -208,6 +208,34 @@
     });
     return cand;
   }
+  // ---- F2L 一覧（右手前のスロットの41通り）。手順集の各手順は「その手順がそのまま効く形」を1つ持つので、
+  // U で回して同じになる形をまとめ、いちばん短い手順（同じなら手順集で先に書いたもの）を代表にする
+  var F2L_LIST = [];
+  (function () {
+    var Um = X.MOVE_BY_NAME['U'];
+    var keyOfState = function (col) { var t = track(col); return t.c[0] + ',' + t.e[0]; };
+    var orbit = function (col) { var ks = []; for (var k = 0; k < 4; k++) { ks.push(keyOfState(col)); col = X.applyMove(col, Um); } return ks.sort()[0]; };
+    var seen = {};
+    F2L_ALGS.forEach(function (a, ai) {
+      var col = X.applyMoves(X.solved(), invSeq(a)), ob = orbit(col);
+      if (!seen[ob] || a.length < seen[ob].moves.length) seen[ob] = { moves: a, col: col, ai: ai };
+    });
+    var cOf = function (i) { return ST[CORN[i]]; }, eOf = function (i) { return ST[EDGE[i]]; };
+    Object.keys(seen).forEach(function (k) {
+      var it = seen[k], t = track(it.col), cs = cOf(t.c[0]), es = eOf(t.e[0]);
+      var cUp = cs.c[1] === 1, eUp = es.c[1] === 1, g;
+      if (it.moves.length <= 4) g = 0;
+      else if (cUp && eUp) g = cs.face === 'U' ? 2 : 1;
+      else if (cUp && !eUp) g = 3;
+      else if (!cUp && eUp) g = 4;
+      else g = 5;
+      F2L_LIST.push({ g: g, moves: it.moves, ai: it.ai });
+    });
+    var GN = ['すぐ入る基本', '角と辺が上の段（角の白が横）', '角と辺が上の段（角の白が上）', '辺がスロットの中', '角がスロットの中', '角も辺もスロットの中'];
+    F2L_LIST.sort(function (x, y) { return x.g - y.g || x.moves.length - y.moves.length || x.ai - y.ai; });
+    F2L_LIST.forEach(function (e, i) { e.group = GN[e.g]; e.name = 'F2L ' + (i + 1); e.hint = GN[e.g]; });
+  })();
+
   // ---- 手順を、まとまりに区切る（持ち方の言い方の手の名前の並び → [{n:手数, name:名前 or ''}]）。名前はセクシーなど本当に呼ばれているものだけ
   // 言い方はガイド（core.js）と同じ：U R U' R' が「右回りの逆セクシー」
   var CHUNK4 = {
@@ -365,5 +393,5 @@
     return { steps: steps, solved: X.solved().join('') === col.join('') };
   }
 
-  root.CFOP = { solve: solve, chunks: chunks, LL: LL, simplify: simplify, invSeq: invSeq, upEdgeCount: upEdgeCount, ALG: ALG, F2L_ALGS: F2L_ALGS, mirror: mirror, slotDone: slotDone, f2lDone: f2lDone, SLOT: SLOT, track: track, buildTab: buildTab };
+  root.CFOP = { solve: solve, chunks: chunks, LL: LL, F2L_LIST: F2L_LIST, simplify: simplify, invSeq: invSeq, upEdgeCount: upEdgeCount, ALG: ALG, F2L_ALGS: F2L_ALGS, mirror: mirror, slotDone: slotDone, f2lDone: f2lDone, SLOT: SLOT, track: track, buildTab: buildTab };
 })(typeof window !== 'undefined' ? window : globalThis);
