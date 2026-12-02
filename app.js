@@ -73,8 +73,7 @@ function next(){const job=queue.shift();if(!job){onIdle();return;}const mi=moveI
  anim={tick(now){const k=Math.min(1,(now-t0)/dur);const e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;pivot.rotation[ax]=target*e;
   if(k>=1){[...pivot.children].forEach(c=>root.attach(c));root.remove(pivot);state=apply(state,job.m);layout();anim=null;job.after&&job.after();next();}}};}
 const busy=()=>!!(anim||queue.length||demo||auto);
-let crossTick=0;
-function loop(now){if(viewAnim)viewAnim.tick(now);if(anim)anim.tick(now);crossWatchView();
+function loop(now){if(viewAnim)viewAnim.tick(now);if(anim)anim.tick(now);
  if(arrowGrp.visible){const s=1+0.06*Math.sin(now/180);arrowGrp.scale.set(s,s,1);}
  renderer.render(scene,camera);tickTimer();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
@@ -280,11 +279,11 @@ function crossAll(){if(busy()||!cross||!cross.g)return;cross.phase='demo';render
   const m=cross.g.half||e;showArrow(m);
   setTimeout(()=>{arrowGrp.visible=false;log.push(m);renderLog();queue.push({m,dur:reduce?60:460,after:()=>{crossSync();renderCross();setTimeout(run,reduce?0:250);}});if(!anim)next();},reduce?60:650);};
  run();}
-function crossQuit(){cross=null;$('cross').hidden=true;document.querySelector('.strip').hidden=false;$('nCross').classList.remove('on');startFresh('full');renderLog();save();}
+function crossQuit(){cross=null;faceLabels(false);$('cross').hidden=true;document.querySelector('.strip').hidden=false;$('nCross').classList.remove('on');startFresh('full');renderLog();save();}
 const CN={W:'白',Y:'黄',G:'緑',B:'青',O:'オレンジ',R:'赤'};
 const sw=c=>`<span class="sw" style="background:${SW[c]}"></span>`;
 function renderLv(){const cur=cross?cross.lv:null;$('xLv').innerHTML=LV.map(([v,l])=>`<button type="button" data-xlv="${v}" class="${cur==v?'on':''}">${l}</button>`).join('');}
-function renderCross(){renderLv();const box=$('cross');document.querySelector('.strip').hidden=!!cross;$('nCross').classList.toggle('on',!!cross);box.hidden=!cross;if(!cross)return;
+function renderCross(){renderLv();faceLabels(!!cross);const box=$('cross');document.querySelector('.strip').hidden=!!cross;$('nCross').classList.toggle('on',!!cross);box.hidden=!cross;if(!cross)return;
  const ph=cross.phase,res=cross.res;
  let say='';
  const opt=X.crossDist(toX(cross.base));
@@ -321,9 +320,20 @@ function renderCross(){renderLv();const box=$('cross');document.querySelector('.
    const r=crossRecs().filter(x=>x.mine!=null);const best=r.filter(x=>x.mine===x.opt).length;
    $('xNote').textContent=`最短の手順 ${s.total}通り${s.total>s.list.length?'（'+s.list.length+'通りを表示）':''}。読んだ時間 ${cross.read.toFixed(1)}秒。これまで ${r.length}問中 ${best}問を最短で。`;}}
 }
-// 見ている向きが変わったら、答えの手順をその向きの言い方（R＝いま右に見えている面）に書き換える
-function crossWatchView(){if(!cross||!(cross.phase==='done'||cross.phase==='demo'))return;if(++crossTick%8)return;
- const k=viewK(state);if(k>=0&&k!==cross.front){cross.front=k;renderCross();}}
+// クロスの間だけ、真ん中のシールに U D F B R L を載せる（選んだ持ち方＝手前の色に対して）。眺めても、どの面が R か分かる
+const labelMeshes={};
+(function(){for(const L of ['U','D','F','B','R','L']){const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
+  g.font='900 92px "Hiragino Sans","Noto Sans JP",sans-serif';g.textAlign='center';g.textBaseline='middle';
+  g.lineWidth=10;g.strokeStyle='rgba(255,255,255,.85)';g.strokeText(L,64,70);g.fillStyle='rgba(20,24,32,.9)';g.fillText(L,64,70);
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(0.62,0.62),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true}));
+  m.visible=false;root.add(m);labelMeshes[L]=m;}})();
+function faceLabels(on){const fr=on&&cross?C.frames(state)[cross.front]:null;
+ for(const L in labelMeshes){const m=labelMeshes[L];m.visible=!!fr;if(!fr)continue;
+  const ng=v=>v.map(x=>-x);const N={U:fr.u,D:ng(fr.u),F:fr.f,B:ng(fr.f),R:fr.r,L:ng(fr.r)}[L];
+  // 文字の上向き：横の面は黄（上）の方向、上の面は奥、下の面は手前
+  const UP={U:ng(fr.f),D:fr.f}[L]||fr.u;
+  const Z=new THREE.Vector3(...N),Y=new THREE.Vector3(...UP),X=new THREE.Vector3().crossVectors(Y,Z);
+  m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X,Y,Z));m.position.set(N[0]*1.512,N[1]*1.512,N[2]*1.512);}}
 // 答えのガイド：問題の形に戻して、選んだ最短手順の次の1手を矢印で出す。指で回すと進む
 function crossGuide(sel){if(busy()||!cross)return;state=cross.base.slice();layout();log=[];redo=[];renderLog();$('toast').hidden=true;
  cross.g={sel,i:0,half:null};cross.phase='done';renderCross();crossArrow();}
