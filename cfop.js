@@ -122,6 +122,92 @@
   function fromHold(m, k) { return X.renameForFront(m, (4 - k) % 4); }
   function parse(s) { return s.trim().split(/\s+/).map(function (n) { if (!(n in X.MOVE_BY_NAME)) throw new Error('手の名前 ' + n); return X.MOVE_BY_NAME[n]; }); }
 
+  // ---- F2L の定番手順（右手前のスロットに入れる形。持ち方の言い方）。左手前は左右反転して使う
+  // 上の段にある組を、U 合わせ＋この中のどれか1つで入れる。組が他の場所に入り込んでいたら、先に取り出す
+  var F2L_ALGS = [
+    // 基本の4つ（組ができている／すぐ入る）
+    "R U R'", "U R U' R'", "F' U' F", "U' F' U F",
+    // 角と辺が上の段で離れている
+    "U' R U R' U2 R U' R'", "U F' U' F U2 F' U F", "U' R U2 R' U2 R U' R'", "U F' U2 F U2 F' U F",
+    "U' R U' R' U F' U' F", "U F' U F U' R U R'", "U' R U R' U R U R'", "U F' U' F U' F' U' F",
+    "U' R U2 R' U F' U' F", "U F' U2 F U' R U R'", "R U' R' U2 F' U' F", "F' U F U2 R U R'",
+    "R U2 R' U' R U R'", "F' U2 F U F' U' F", "U R U2 R' U R U' R'", "U' F' U2 F U' F' U F",
+    "U2 R U R' U R U' R'", "U2 F' U' F U' F' U F", "R U R' U2 R U R' U' R U R'", "F' U' F U2 F' U' F U F' U' F",
+    "U R U' R' U' R U' R' U R U' R'", "U' F' U F U F' U F U' F' U F",
+    "U R U R' U2 R U R'", "U' F' U' F U2 F' U' F", "U' R U' R' U2 R U' R'", "U F' U F U2 F' U F",
+    "R U' R' U R U' R'", "F' U F U' F' U F", "R U R' U' R U R' U' R U R'", "F' U' F U F' U' F U F' U' F",
+    "U R U' R' U F R' F' R", "U' F' U F U' R' F R F'",
+    // 辺が真ん中の段（スロットの中）にあり、角が上
+    "U R U' R' U' F' U F", "U' R U R' U F' U' F", "R U' R' U' R U R' U2 R U' R'",
+    // 角がスロットの中にあり、辺が上
+    "U' R U' R' U R U R'", "U F' U F U' F' U' F", "R U R' U' R U R'", "F' U' F U F' U' F",
+    "R U' R' U R U' R' U R U' R'", "R' F R F' R U' R' U R U' R' U2 R U' R'",
+    // 両方スロットの中
+    "R U' R' U' R U R' U' R U2 R'", "R U' R' U R U2 R' U R U' R'", "R U R' U2 R U' R' U R U R'",
+    "R2 U2 F R2 F' U2 R' U R'", "R U' R' F R' F' R U' R U R'", "R U R' U' R U' R' U2 F' U' F",
+    // 足りなかった形（12/2 に tests/f2l_test.js で見つけて足した）
+    "F' U' F U' R U R'", "R U' R' U F' U F", "F' U F U2 F' U' F R U R'", "F' U F U R U' R'"
+  ].map(parse);
+  // 左右反転（R と L を入れ替え、回す向きを全部逆に）
+  var MIR = { U: 'U', D: 'D', F: 'F', B: 'B', R: 'L', L: 'R' };
+  function mirror(seq) { return seq.map(function (m) { var mv = M[m]; return X.MOVE_BY_NAME[MIR[mv.face] + (mv.q === 1 ? "'" : mv.q === 2 ? '2' : '')]; }); }
+  // 取り出し（持ち方の言い方）：右手前・左手前・右奥・左奥のスロットから、組を上の段に出す
+  var EXTRACT = ["R U R'", "R U' R'", "L' U' L", "L' U L", "R' U' R", "R' U R", "L U L'", "L U' L'"].map(parse);
+  var AUF_ = [[], ['U'], ['U2'], ["U'"]].map(function (a) { return a.map(function (n) { return X.MOVE_BY_NAME[n]; }); });
+  // 続けて同じ面を回す手を1つにまとめる（U U' は消える、U2 U' は U）
+  function simplify(seq) {
+    var out = [];
+    seq.forEach(function (m) {
+      var last = out.length ? M[out[out.length - 1]] : null, mv = M[m];
+      if (last && last.face === mv.face) {
+        out.pop(); var q = (last.q + mv.q) % 4;
+        if (q) out.push(X.MOVE_BY_NAME[mv.face + (q === 1 ? '' : q === 2 ? '2' : "'")]);
+      } else out.push(m);
+    });
+    return out;
+  }
+  // スロット i を、持ち方 h（右手前 or 左手前）で入れる手順。取り出しは最大2回
+  function pairBy(st, i, h, done) {
+    var algs = h === i ? F2L_ALGS : F2L_ALGS.map(mirror);
+    var best = null;
+    function ok(s) {
+      if (!slotDone(i, s) || X.DIST[crossEnc(s.cross)] !== 0) return false;
+      for (var k = 0; k < done.length; k++) if (!slotDone(done[k], s)) return false;
+      return true;
+    }
+    function runH(s, seq) { seq.forEach(function (m) { s = applyT(s, fromHold(m, h)); }); return s; }
+    function finish(s, pre) {
+      for (var a = 0; a < 4; a++) for (var k = 0; k < algs.length; k++) {
+        var mv = simplify(pre.concat(AUF_[a], algs[k]));
+        if (best && mv.length >= best.moves.length) continue;
+        if (ok(runH(s, AUF_[a].concat(algs[k])))) best = { moves: mv, ext: pre.length > 0 };
+      }
+    }
+    finish(st, []);
+    if (best) return best;
+    EXTRACT.forEach(function (e1) {
+      var s1 = runH(st, e1); finish(s1, e1);
+    });
+    if (best) return best;
+    EXTRACT.forEach(function (e1) { EXTRACT.forEach(function (e2) {
+      for (var a = 0; a < 4; a++) { var p = e1.concat(AUF_[a], e2); finish(runH(st, p), p); }
+    }); });
+    return best;
+  }
+  // まだの組から、持ち替え（1回＝1手ぶん）込みでいちばん短く入るものを選ぶ
+  function nextPairStd(st, hold) {
+    var done = [0, 1, 2, 3].filter(function (i) { return slotDone(i, st); });
+    var cand = null;
+    [0, 1, 2, 3].forEach(function (i) {
+      if (done.indexOf(i) >= 0) return;
+      [i, (i + 1) % 4].forEach(function (h) {
+        var r = pairBy(st, i, h, done); if (!r) return;
+        var cost = r.moves.length + rot1(hold, h) * 1.5;
+        if (!cand || cost < cand.cost) cand = { slot: i, hold: h, moves: r.moves, ext: r.ext, cost: cost };
+      });
+    });
+    return cand;
+  }
   // ---- 最後の段（2ルック）。手順は持ち方の言い方（R U ...）。y や r を使わないものだけ
   var ALG = {
     oll1: [['十字（横一列から）', "F R U R' U' F'"], ['十字（L字から）', "F U R U' R' F'"]],
@@ -179,6 +265,7 @@
   function solve(col) {
     var steps = [], hold = 0;
     function push(label, rot, holdMoves, note) {
+      holdMoves = simplify(holdMoves);
       steps.push({ label: label, rot: rot, hold: hold, note: note || '',
         moves: holdMoves.map(function (m) { return fromHold(m, hold); }),
         names: holdMoves.map(function (m) { return M[m].name; }) });
@@ -191,10 +278,16 @@
     for (var n = 1; n <= 4; n++) {
       var st = track(col);
       if ([0, 1, 2, 3].every(function (i) { return slotDone(i, st); })) break; // 前の組を入れたとき、ついでに入ることがある
-      var r = nextPair(st, hold);
-      var nh = holdFor(hold, r.slot), rot = ROT_NAME[(nh - hold + 4) % 4];
-      hold = nh;
-      push('F2L ' + n + 'つ目', rot, r.moves.map(function (m) { return toHold(m, hold); }));
+      var r = nextPairStd(st, hold);
+      if (r) {
+        var rot = ROT_NAME[(r.hold - hold + 4) % 4]; hold = r.hold;
+        push('F2L ' + n + 'つ目', rot, r.moves, r.ext ? '取り出してから' : '');
+      } else { // 定番で入らない形（手順集の漏れ）。テストで 0 回を確かめる
+        r = nextPair(st, hold);
+        var nh = holdFor(hold, r.slot), rot2 = ROT_NAME[(nh - hold + 4) % 4];
+        hold = nh;
+        push('F2L ' + n + 'つ目', rot2, r.moves.map(function (m) { return toHold(m, hold); }), '定番なし');
+      }
     }
     // OLL・PLL（持ち方はそのまま）
     var o1 = lastLayer(col, hold, ALG.oll1, function (c) { return f2lDone(c) && upEdgesYellow(c); });
@@ -210,5 +303,5 @@
     return { steps: steps, solved: X.solved().join('') === col.join('') };
   }
 
-  root.CFOP = { solve: solve, ALG: ALG, f2lDone: f2lDone, SLOT: SLOT, track: track, buildTab: buildTab };
+  root.CFOP = { solve: solve, ALG: ALG, F2L_ALGS: F2L_ALGS, mirror: mirror, slotDone: slotDone, f2lDone: f2lDone, SLOT: SLOT, track: track, buildTab: buildTab };
 })(typeof window !== 'undefined' ? window : globalThis);

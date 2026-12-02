@@ -269,9 +269,9 @@ function crossFinish(ok){if(cross.phase==='read')cross.read=(performance.now()-c
  cross.phase='done';cross.res={ok,mine,opt,time:cross.t1?(performance.now()-cross.t1)/1000:0};
  const all=crossRecs();all.push({opt,mine,read:+cross.read.toFixed(1),at:Date.now()});try{localStorage.setItem('cube-cross',JSON.stringify(all.slice(-300)));}catch(e){}
  cross.g=null;if(ok){toast(`クロス完成 ${mine}手（最短 ${opt}手）`);renderCross();}else crossGuide(0);}
-function crossSol(){if(!cross.sol)cross.sol=X.solutions(toX(cross.base),12);return cross.sol;}
+function crossSol(){if(!cross.sol)cross.sol=X.solutions(toX(cross.base),12,cross.front);return cross.sol;}
 // 手前の色：0緑 1オレンジ 2青 3赤（白が下のまま持ち替える）
-function crossFront(k){if(!cross||cross.phase==='demo')return;cross.front=k;const fr=C.frames(cross.base)[k];
+function crossFront(k){if(!cross||cross.phase==='demo')return;cross.front=k;if(!cross.g)cross.sol=null;const fr=C.frames(cross.base)[k];
  animateView(frameQ(fr),{...DEF_VIEW},700);renderCross();}
 // 残りの手を、矢印を出しながら続けて回して見せる
 function crossAll(){if(busy()||!cross||!cross.g)return;cross.phase='demo';renderCross();

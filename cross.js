@@ -138,13 +138,25 @@
 
   var OPP = { U: 'D', D: 'U', F: 'B', B: 'F', R: 'L', L: 'R' };
   var FORDER = { U: 0, D: 1, F: 2, B: 3, R: 4, L: 5 };
-  // 最短手順を全部（limitまで）
-  function solutions(col, limit) {
+  // 回しにくさ（持ち方 front の言い方で数える）。手数が同じなら、これが小さい手順から出す
+  // U・R はいちばん楽、L・F は少し、D はもう少し、B（奥）はいちばん回しにくい。180度は少し足す
+  var HARD = { U: 1, R: 1, L: 1.3, F: 1.4, D: 1.8, B: 3 };
+  function hardness(path, front) {
+    var v = 0;
+    path.forEach(function (m, i) {
+      var mv = MOVES[renameForFront(m, front || 0)];
+      v += HARD[mv.face] + (mv.q === 2 ? 0.2 : 0);
+      if (i && MOVES[renameForFront(path[i - 1], front || 0)].face === mv.face) v += 0.5;
+    });
+    return v;
+  }
+  // 最短手順を全部集めて、回しやすい順に limit 個
+  function solutions(col, limit, front) {
     limit = limit || 50;
     var start = crossPos(col), res = [], total = 0, path = [];
     function dfs(p, last) {
       var c = enc(p), d = DIST[c];
-      if (d === 0) { total++; if (res.length < limit) res.push(path.slice()); return; }
+      if (d === 0) { total++; if (res.length < 20000) res.push(path.slice()); return; }
       for (var m = 0; m < 18; m++) {
         var f = MOVES[m].face;
         if (last >= 0) {
@@ -157,6 +169,8 @@
       }
     }
     dfs(start, -1);
+    res = res.map(function (p, i) { return { p: p, h: hardness(p, front), i: i }; })
+      .sort(function (x, y) { return x.h - y.h || x.i - y.i; }).slice(0, limit).map(function (x) { return x.p; });
     return { length: DIST[enc(start)], total: total, list: res };
   }
 
@@ -185,7 +199,7 @@
     stickers: stickers, MOVES: MOVES, MOVE_BY_NAME: MOVE_BY_NAME, solved: solved,
     applyMove: applyMove, applyMoves: applyMoves, inverse: inverse, rotateY: rotateY,
     crossPos: crossPos, crossDist: crossDist, isCrossSolved: isCrossSolved, needsOnlyD: needsOnlyD,
-    pieceHints: pieceHints, solutions: solutions, scramble: scramble, renameForFront: renameForFront,
+    pieceHints: pieceHints, solutions: solutions, hardness: hardness, scramble: scramble, renameForFront: renameForFront,
     edgeStickers: edgeStickers, partner: partner, centerOf: centerOf, DIST: DIST
   };
 })(typeof window !== 'undefined' ? window : globalThis);
