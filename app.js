@@ -70,7 +70,7 @@ function next(){const job=queue.shift();if(!job){onIdle();return;}const mi=moveI
  arrowGrp.visible=false;
  state.forEach((st,i)=>{if(inLayer(st.p,mi))pivot.attach(stickers[i]);});bodies.forEach(b=>{if(inLayer(b.userData.p,mi))pivot.attach(b);});
  const ax=['x','y','z'][mi.ax];const target=mi.t*Math.PI/2;const dur=reduce?Math.min(job.dur,90):job.dur;const t0=performance.now();
- anim={tick(now){const k=Math.min(1,(now-t0)/dur);const e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;pivot.rotation[ax]=target*e;
+ anim={tick(now){const k=Math.min(1,(now-t0)/dur);const e=1-Math.pow(1-k,3);pivot.rotation[ax]=target*e;
   if(k>=1){[...pivot.children].forEach(c=>root.attach(c));root.remove(pivot);state=apply(state,job.m);layout();anim=null;job.after&&job.after();next();}}};}
 const busy=()=>!!(anim||queue.length||demo||auto);
 let cfTick=0;
@@ -87,7 +87,7 @@ function tickTimer(){if(cf){$('time').textContent='';return;}if(cross){const now
   $('time').textContent=(cross.phase==='read'?'読み ':'')+s.toFixed(1);$('time').style.color=cross.phase==='read'&&s>15?'#E0337A':'';return;}
  $('time').style.color='';const ms=t0?((tEnd||performance.now())-t0):0;$('time').textContent=fmt(ms);}
 const MODE_NAME=m=>m==='full'?'':m==='cross'?'クロス':m==='cfop'?'CFOP':m==='ll'?'OLL・PLL':m==='f2l'?'F2L':'練習 '+m.slice(1)+'から';
-function doMove(m,{dur=220}={}){
+function doMove(m,{dur=110}={}){
  if(scrambled&&!t0&&!'xyz'.includes(m[0])){t0=performance.now();tEnd=null;}
  log.push(m);redo=[];guideOnMove(m);
  enqueue(m,dur,()=>{checkSolved();crossAfterMove();save();});renderLog();hideHint();}
@@ -168,7 +168,7 @@ function renderGuide(){const box=$('guide');box.hidden=!guideOn;$('nGuide').clas
   return s.hold?`<span class="chip${cls}">持ち替え</span>`:`<span class="chip${cls}">${s.word.replace(/（2回のうち(\d)回目）/,'（$1/2）')}<small>${s.frameMove}</small></span>`;}).join('');
  $('gOne').textContent=cur.hold?'この向きにする':'お手本で1手';}
 function toggleGuide(){if(!guideOn&&cross)crossQuit();if(!guideOn&&cf)cfQuit();guideOn=!guideOn;guideDirty=true;save();if(!busy())onIdle();renderGuide();if(!guideOn){arrowGrp.visible=false;markTarget(null);}}
-function guideOne(){if(busy()||!G||!G.steps[gi])return;const c=G.steps[gi];if(c.hold){alignTo(c.k);return;}doMove(c.model,{dur:420});}
+function guideOne(){if(busy()||!G||!G.steps[gi])return;const c=G.steps[gi];if(c.hold){alignTo(c.k);return;}doMove(c.model,{dur:200});}
 function guideAll(){if(busy()||!G||!G.steps[gi])return;let end=gi;if(G.steps[end].hold)end++;while(end+1<G.steps.length&&!G.steps[end+1].hold)end++;
  if(G.steps[gi].hold)alignTo(G.steps[gi].k);
  const rest=G.steps.slice(gi,end+1).filter(s=>!s.hold);const last=end+1>=G.steps.length;
@@ -192,7 +192,7 @@ function autoStep(){if(!auto)return;if(auto.paused)return;
  const cur=G.steps[gi];if(!cur){guideDirty=true;setTimeout(autoStep,60);return;}
  if(cur.hold){alignTo(cur.k);setTimeout(()=>{if(!auto)return;const before=gi;advanceHolds();if(gi===before&&G.steps[gi]&&G.steps[gi].hold)gi++;renderGuide();autoStep();},(reduce?50:1300)*sp);return;}
  showArrow(cur.model);
- setTimeout(()=>{if(!auto||auto.paused)return;arrowGrp.visible=false;doMove(cur.model,{dur:(reduce?60:480)*sp});setTimeout(autoStep,(reduce?80:300)*sp);},(reduce?50:650)*sp);}
+ setTimeout(()=>{if(!auto||auto.paused)return;arrowGrp.visible=false;doMove(cur.model,{dur:(reduce?60:220)*sp});setTimeout(autoStep,(reduce?80:300)*sp);},(reduce?50:650)*sp);}
 function stopAuto(){auto=null;$('gAuto').hidden=true;$('autoPause').hidden=false;$('autoSpeed').hidden=false;$('autoStop').textContent='やめる';if(!busy())onIdle();}
 
 // ---------- 手順集（お手本の再生）
@@ -207,7 +207,7 @@ function playDemo(key){const a=ALG[key];if(busy())return;closeSheet();
   const fm=moves[i];const mm=C.frameMoveToModel(fm,fr);$('bannerT').textContent=`${a.name}　${i+1}/${moves.length}`;$('bannerW').textContent=wordOf(fm);
   showArrow(mm);setTimeout(()=>{arrowGrp.visible=false;enqueueDemo(mm,()=>{i++;setTimeout(step,reduce?0:350);});},reduce?100:650);};
  setTimeout(step,reduce?0:500);}
-function enqueueDemo(m,after){queue.push({m,dur:reduce?60:520,after});if(!anim)next();}
+function enqueueDemo(m,after){queue.push({m,dur:reduce?60:240,after});if(!anim)next();}
 function endDemo(keep){if(!demo||anim||queue.length)return;
  if(!keep){state=demo.snap.state;log=demo.snap.log;redo=demo.snap.redo;layout();}
  else{const mv=demo.moves.map(m=>C.frameMoveToModel(m,C.frames(demo.snap.state)[demo.k]));log=log.concat(mv);redo=[];}
@@ -279,7 +279,7 @@ function crossAll(){if(busy()||!cross||!cross.g)return;cross.phase='demo';render
  const run=()=>{if(!cross||cross.phase!=='demo')return;const e=crossNextModel();
   if(!e||!cross.g){cross.phase='done';renderCross();crossArrow();return;}
   const m=cross.g.half||e;showArrow(m);
-  setTimeout(()=>{arrowGrp.visible=false;log.push(m);renderLog();queue.push({m,dur:reduce?60:460,after:()=>{crossSync();renderCross();setTimeout(run,reduce?0:250);}});if(!anim)next();},reduce?60:650);};
+  setTimeout(()=>{arrowGrp.visible=false;log.push(m);renderLog();queue.push({m,dur:reduce?60:220,after:()=>{crossSync();renderCross();setTimeout(run,reduce?0:250);}});if(!anim)next();},reduce?60:650);};
  run();}
 function crossQuit(){cross=null;faceLabels(null);$('cross').hidden=true;document.querySelector('.strip').hidden=false;$('nCross').classList.remove('on');startFresh('full');renderLog();save();}
 const CN={W:'白',Y:'黄',G:'緑',B:'青',O:'オレンジ',R:'赤'};
@@ -352,7 +352,7 @@ function colorOfCenter(s,n){const t=s.find(t=>t.p.join()===n.join()&&t.n.join()=
 $('cross').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||!cross)return;
  else if(b.dataset.xf)crossFront(+b.dataset.xf);
  else if(b.dataset.xs)crossGuide(+b.dataset.xs);
- else if(b.dataset.x==='one'){if(!busy()&&cross.g){const e=crossNextModel();if(e)doMove(cross.g.half||e,{dur:420});}}
+ else if(b.dataset.x==='one'){if(!busy()&&cross.g){const e=crossNextModel();if(e)doMove(cross.g.half||e,{dur:200});}}
  else if(b.dataset.x==='all')crossAll();
  else if(b.dataset.x==='gstart')crossGuide(cross.g?cross.g.sel:0);
  else if(b.dataset.x==='more'){cross.more=!cross.more;renderCross();}
@@ -432,12 +432,12 @@ function cfHold(){if(!cf)return 0;let h=0;for(let i=0;i<cf.g.i&&i<cf.tok.length;
 function cfArrow(){if(!cf)return;const t=cfCur();if(!t||t.y||anim||queue.length){arrowGrp.visible=false;return;}showArrow(cf.g.half||t.m);}
 function cfDoY(){const t=cfCur();if(!t||!t.y||anim||queue.length)return;cf.ydone.add(cf.g.i);
  animateView(frameQ(C.frames(state)[t.hold]),{...DEF_VIEW},700);cfSync();renderCF();cfArrow();}
-function cfOne(){if(busy()||!cf)return;const t=cfCur();if(!t)return;if(t.y){cfDoY();return;}doMove(cf.g.half||t.m,{dur:420});}
+function cfOne(){if(busy()||!cf)return;const t=cfCur();if(!t)return;if(t.y){cfDoY();return;}doMove(cf.g.half||t.m,{dur:200});}
 function cfAll(){if(busy()||!cf)return;cf.auto=true;renderCF();
  const run=()=>{if(!cf||!cf.auto)return;const t=cfCur();if(!t){cf.auto=false;renderCF();return;}
   if(anim||queue.length||viewAnim){setTimeout(run,80);return;}
   if(t.y){cfDoY();setTimeout(run,reduce?50:900);return;}
-  showArrow(cf.g.half||t.m);setTimeout(()=>{if(!cf||!cf.auto)return;arrowGrp.visible=false;doMove(cf.g.half||t.m,{dur:reduce?60:420});setTimeout(run,reduce?60:700);},reduce?40:450);};
+  showArrow(cf.g.half||t.m);setTimeout(()=>{if(!cf||!cf.auto)return;arrowGrp.visible=false;doMove(cf.g.half||t.m,{dur:reduce?60:200});setTimeout(run,reduce?60:700);},reduce?40:450);};
  run();}
 // 向きを自分で合わせたら、持ち替えの札は済んだことにする
 function cfWatchView(){const t=cfCur();if(!t||!t.y||viewAnim)return;if(viewK(state)===t.hold){cf.ydone.add(cf.g.i);cfSync();renderCF();cfArrow();}}
@@ -499,23 +499,26 @@ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLower
 
 // ---------- 指の操作：ステッカーをスワイプで回す、外側をドラッグで見る向きを変える
 const pickBox=new THREE.Mesh(new THREE.BoxGeometry(3,3,3),new THREE.MeshBasicMaterial());pickBox.visible=false;root.add(pickBox);
-const ray=new THREE.Raycaster();const ndc=new THREE.Vector2();let drag=null;
+// 指ごとに別々に追う（両手で同時に回せるように）。見る向きを変えるのは1本だけ
+const ray=new THREE.Raycaster();const ndc=new THREE.Vector2();const drags=new Map();
 function hit(e){const r=stage.getBoundingClientRect();ndc.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(ndc,camera);const h=ray.intersectObject(pickBox,false)[0];if(!h)return null;const q=root.worldToLocal(h.point.clone());const fn=h.face.normal;
  const n=[Math.round(fn.x),Math.round(fn.y),Math.round(fn.z)];const p=[q.x,q.y,q.z].map((v,k)=>n[k]?n[k]:Math.max(-1,Math.min(1,Math.round(v))));
  const k=state.findIndex(t=>t.p.join()===p.join()&&t.n.join()===n.join());return k<0?null:k;}
 function toScreen(v){const p=new THREE.Vector3(...v).applyMatrix4(root.matrixWorld).project(camera);const r=stage.getBoundingClientRect();return [(p.x+1)/2*r.width,(1-p.y)/2*r.height];}
-stage.addEventListener('pointerdown',e=>{if(demo||auto)return;stage.setPointerCapture(e.pointerId);let i=busy()?null:hit(e);
+stage.addEventListener('pointerdown',e=>{if(demo||auto)return;try{stage.setPointerCapture(e.pointerId);}catch(_){}let i=hit(e);
  if(i!==null&&crossBusy()){if(cross.phase==='read')toast('「読めた」を押してから回す');i=null;}
- drag={x:e.clientX,y:e.clientY,i,yaw:view.yaw,pitch:view.pitch,done:false};});
-stage.addEventListener('pointermove',e=>{if(!drag||drag.done)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+ const look=i===null&&![...drags.values()].some(d=>d.look);
+ const at=i===null?null:{p:state[i].p.slice(),n:state[i].n.slice()};// 番号でなく位置で覚える（払っている間に前の手が回り終わっても、払った場所がずれない）
+ drags.set(e.pointerId,{x:e.clientX,y:e.clientY,i,at,look,yaw:view.yaw,pitch:view.pitch,done:i===null&&!look});});
+stage.addEventListener('pointermove',e=>{const drag=drags.get(e.pointerId);if(!drag||drag.done)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
  if(drag.i===null){if(viewAnim)return;view.yaw=drag.yaw+dx*0.01;view.pitch=Math.max(-1.35,Math.min(1.35,drag.pitch+dy*0.01));applyView();hideHint();return;}
  if(Math.hypot(dx,dy)<14)return;drag.done=true;
- const st=state[drag.i];const n=st.n;const p=st.p;const c=toScreen(p.map((v,k)=>v+n[k]*0.5));
+ const n=drag.at.n;const p=drag.at.p;const c=toScreen(p.map((v,k)=>v+n[k]*0.5));
  let best=null;for(let k=0;k<3;k++){if(n[k])continue;const e3=[0,0,0];e3[k]=1;const q=toScreen(p.map((v,j)=>v+n[j]*0.5+e3[j]*0.5));const sx=q[0]-c[0],sy=q[1]-c[1];const len=Math.hypot(sx,sy)||1;const d=(sx*dx+sy*dy)/len/Math.hypot(dx,dy);if(!best||Math.abs(d)>Math.abs(best.d))best={k,d};}
  const v=[0,0,0];v[best.k]=Math.sign(best.d);
  const a=[n[1]*v[2]-n[2]*v[1],n[2]*v[0]-n[0]*v[2],n[0]*v[1]-n[1]*v[0]];const ax=a.findIndex(x=>x!==0);const t=a[ax];
  const m=NAME[ax+'|'+p[ax]+'|'+t];if(m)doMove(m);});
-const end=()=>{if(drag&&drag.i===null)viewChanged();drag=null;};
+const end=e=>{const drag=drags.get(e.pointerId);drags.delete(e.pointerId);if(drag&&drag.look)viewChanged();};
 stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);
 
 load();renderLog();if(log.length)hideHint();onIdle();
