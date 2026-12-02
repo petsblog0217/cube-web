@@ -40,7 +40,7 @@ function layout(){state.forEach((st,i)=>{const m=stickers[i];m.position.set(st.p
  bodies.forEach(b=>{b.position.set(...b.userData.p);b.quaternion.identity();});}
 layout();
 function resize(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;
- const fitH=4.9/(2*Math.tan(camera.fov*Math.PI/360));camera.position.z=Math.max(fitH,fitH/camera.aspect);camera.updateProjectionMatrix();}
+ const fitH=5.6/(2*Math.tan(camera.fov*Math.PI/360));camera.position.z=Math.max(fitH,fitH/camera.aspect);camera.updateProjectionMatrix();}
 new ResizeObserver(resize).observe(stage);resize();
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -282,9 +282,9 @@ function crossAll(){if(busy()||!cross||!cross.g)return;cross.phase='demo';render
 function crossQuit(){cross=null;$('cross').hidden=true;document.querySelector('.strip').hidden=false;$('nCross').classList.remove('on');startFresh('full');renderLog();save();}
 const CN={W:'白',Y:'黄',G:'緑',B:'青',O:'オレンジ',R:'赤'};
 const sw=c=>`<span class="sw" style="background:${SW[c]}"></span>`;
-function renderCross(){const box=$('cross');document.querySelector('.strip').hidden=!!cross;$('nCross').classList.toggle('on',!!cross);box.hidden=!cross;if(!cross)return;
+function renderLv(){const cur=cross?cross.lv:null;$('xLv').innerHTML=LV.map(([v,l])=>`<button type="button" data-xlv="${v}" class="${cur==v?'on':''}">${l}</button>`).join('');}
+function renderCross(){renderLv();const box=$('cross');document.querySelector('.strip').hidden=!!cross;$('nCross').classList.toggle('on',!!cross);box.hidden=!cross;if(!cross)return;
  const ph=cross.phase,res=cross.res;
- $('xLv').innerHTML=LV.map(([v,l])=>`<button type="button" data-xlv="${v}" class="${cross.lv==v?'on':''}">${l}</button>`).join('');
  let say='';
  const opt=X.crossDist(toX(cross.base));
  if(ph==='read')say=(cross.lv==='any'?'':`最短 ${opt}手。`)+'読み切るまで回さない。手順が決まったら「読めた」を押して、指で回す';
@@ -306,7 +306,7 @@ function renderCross(){const box=$('cross');document.querySelector('.strip').hid
  $('xBtns').innerHTML=B.join('');
  // ヒント・ほかの手順（細いリンクを1行に）
  const hs=X.pieceHints(toX(state));
- $('xHints').innerHTML=`<button type="button" class="link" data-x="hint">${cross.hints?'あと何手を隠す':'あと何手？'}</button>`+
+ $('xHints').innerHTML=`<button type="button" class="link" data-x="close">クロスを閉じる</button><button type="button" class="link" data-x="hint">${cross.hints?'あと何手を隠す':'あと何手？'}</button>`+
   (show?`<button type="button" class="link" data-x="more">${cross.more?'ほかの手順を閉じる':'ほかの手順（'+crossSol().total+'通り）・向き'}</button>`:'')+
   (cross.hints?hs.map(h=>`<span class="chip">${sw('W')}${sw(h.color)}${CN[h.color]}<small>${h.moves===0?'下にある':'あと'+h.moves+'手'}</small></span>`).join(''):'');
  // 答え：選んだ手順を1行で（済み・今の手）
@@ -333,7 +333,6 @@ function crossSync(){const g=cross&&cross.g;if(!g)return;const p=crossSol().list
   else{g.off=true;break;}}}
 function colorOfCenter(s,n){const t=s.find(t=>t.p.join()===n.join()&&t.n.join()===n.join());return t?t.c:'W';}
 $('cross').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||!cross)return;
- if(b.dataset.xlv)crossNew(b.dataset.xlv==='any'?'any':+b.dataset.xlv);
  else if(b.dataset.xf)crossFront(+b.dataset.xf);
  else if(b.dataset.xs)crossGuide(+b.dataset.xs);
  else if(b.dataset.x==='one'){if(!busy()&&cross.g){const e=crossNextModel();if(e)doMove(cross.g.half||e,{dur:420});}}
@@ -347,6 +346,14 @@ $('cross').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
  else if(b.dataset.x==='hint'){cross.hints=!cross.hints;renderCross();}
  else if(b.dataset.x==='close')crossQuit();});
 
+// ---------- 左から出るメニュー
+function openDrawer(){renderLv();$('drawerBg').hidden=false;}
+function closeDrawer(){$('drawerBg').hidden=true;}
+$('menuBtn').onclick=openDrawer;
+$('drawerBg').addEventListener('click',e=>{if(e.target===$('drawerBg')){closeDrawer();return;}
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.xlv){closeDrawer();crossNew(b.dataset.xlv==='any'?'any':+b.dataset.xlv);return;}
+ closeDrawer();});
 // ---------- ボタン
 $('nCross').onclick=()=>cross?crossQuit():crossNew();
 $('scramble').onclick=scramble;$('undo').onclick=undo;$('redo').onclick=redoMove;

@@ -21,7 +21,10 @@ html,body{height:100%;margin:0;overflow:hidden}
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.5;-webkit-tap-highlight-color:transparent}
 .app{height:100%;display:flex;flex-direction:column;gap:6px;max-width:720px;margin:0 auto;
  padding:calc(env(safe-area-inset-top,0px) + 4px) 6px calc(env(safe-area-inset-bottom,0px) + 4px)}
-header{display:flex;justify-content:space-between;align-items:baseline;padding:0 4px}
+header{display:flex;align-items:center;gap:8px;padding:0 2px}
+header h1{flex:1}
+.menu{width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);display:flex;align-items:center;justify-content:center;padding:0}
+.menu svg{width:20px;height:20px}
 h1{font-size:16px;font-weight:800;margin:0;color:var(--muted)}
 .stats{display:flex;gap:14px;align-items:baseline;font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
 .stats b{font-size:24px;color:var(--ink);font-weight:900}
@@ -70,7 +73,10 @@ h1{font-size:16px;font-weight:800;margin:0;color:var(--muted)}
 .gb{display:flex;gap:6px}
 .gb button.p{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .gb button{flex:1;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-weight:700;font-size:12px;padding:0 4px}
-nav{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
+.drawer-bg{position:fixed;inset:0;background:rgba(10,15,25,.4);z-index:9}
+.drawer{position:absolute;left:0;top:0;bottom:0;width:min(74vw,280px);background:var(--bg);display:flex;flex-direction:column;gap:8px;overflow-y:auto;
+ padding:calc(env(safe-area-inset-top,0px) + 14px) 12px calc(env(safe-area-inset-bottom,0px) + 14px) calc(env(safe-area-inset-left,0px) + 12px);box-shadow:4px 0 24px rgba(0,0,0,.25)}
+.drawer .dlv{flex:none;margin:-2px 0 6px 10px}
 .lv{display:flex;flex-wrap:wrap;gap:4px;align-items:center;flex:1;font-size:12px;color:var(--muted)}
 .lv button{height:30px;padding:0 9px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:12px;font-weight:700;display:flex;align-items:center}
 .lv button.on{background:var(--ink);color:var(--surface);border-color:var(--ink)}
@@ -79,7 +85,7 @@ nav{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
 .sols li b{flex:1;font-family:ui-monospace,Menlo,monospace;font-size:15px}
 .sols li button{height:30px;padding:0 12px;border-radius:9px;border:1px solid var(--accent);background:var(--surface);color:var(--accent);font:inherit;font-weight:800;font-size:13px}
 #xHints{align-items:center}
-nav button{height:50px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:12.5px;font-weight:800;padding:0 2px;white-space:nowrap}
+nav button{height:48px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:15px;font-weight:800;padding:0 16px;text-align:left;white-space:nowrap}
 nav button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 nav button.on{border:2px solid var(--accent);color:var(--accent)}
 .sheet-bg{position:fixed;inset:0;background:rgba(10,15,25,.45);display:flex;align-items:flex-end;justify-content:center;z-index:10}
@@ -101,6 +107,7 @@ td{padding:3px 2px;border-bottom:1px solid var(--line)}
 <body>
 <div class="app">
  <header>
+  <button type="button" class="menu" id="menuBtn" aria-label="メニュー"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
   <h1>3Dキューブ <span id="mode"></span></h1>
   <div class="stats"><span><b id="moves">0</b> 手</span><span id="time">0:00.0</span></div>
  </header>
@@ -125,7 +132,6 @@ td{padding:3px 2px;border-bottom:1px solid var(--line)}
   <div class="gb" id="gAuto" hidden><button type="button" id="autoPause">一時停止</button><button type="button" id="autoSpeed">はやく</button><button type="button" class="p" id="autoStop">やめる</button></div>
  </section>
  <section class="guide" id="cross" hidden>
-  <div class="gh"><div class="lv" id="xLv"></div><button type="button" class="link" data-x="close">閉じる</button></div>
   <div class="gt" id="xSay"></div>
   <div id="xAns" hidden>
    <div class="chips" id="xSteps"></div>
@@ -139,9 +145,12 @@ td{padding:3px 2px;border-bottom:1px solid var(--line)}
   </div>
  </section>
  <div class="strip"><ol class="log" id="log"></ol><button type="button" class="link" id="copy">コピー</button></div>
- <nav>
+</div>
+<div class="drawer-bg" id="drawerBg" hidden>
+ <nav class="drawer" id="drawer" aria-label="メニュー">
   <button type="button" class="primary" id="scramble">シャッフル</button>
-  <button type="button" id="nCross">クロス</button>
+  <button type="button" id="nCross">クロス練習</button>
+  <div class="lv dlv" id="xLv"></div>
   <button type="button" id="nGuide">ガイド</button>
   <button type="button" id="nAlg">手順</button>
   <button type="button" id="nPractice">練習</button>
