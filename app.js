@@ -40,7 +40,7 @@ function layout(){state.forEach((st,i)=>{const m=stickers[i];m.position.set(st.p
  bodies.forEach(b=>{b.position.set(...b.userData.p);b.quaternion.identity();});}
 layout();
 function resize(){const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;
- const fitH=5.6/(2*Math.tan(camera.fov*Math.PI/360));camera.position.z=Math.max(fitH,fitH/camera.aspect);camera.updateProjectionMatrix();}
+ const fitH=4.9/(2*Math.tan(camera.fov*Math.PI/360));camera.position.z=Math.max(fitH,fitH/camera.aspect);camera.updateProjectionMatrix();}
 new ResizeObserver(resize).observe(stage);resize();
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -260,7 +260,7 @@ function crossStart(){state=cross.base.slice();layout();startFresh('cross');scra
  Object.assign(cross,{phase:'read',t0:performance.now(),read:0,t1:null,res:null,sol:null,g:null});renderLog();renderCross();hideHint();}
 function crossRead(){if(!cross||cross.phase!=='read')return;cross.read=(performance.now()-cross.t0)/1000;cross.phase='solve';cross.t1=performance.now();renderCross();}
 function crossAfterMove(){if(!cross||queue.length)return;
- if(cross.phase==='done'&&cross.g){crossGuideMove(log[log.length-1]);renderCross();return;}
+ if(cross.phase==='done'&&cross.g){crossSync();renderCross();return;}
  if(cross.phase!=='solve')return;
  if(crossSolvedNow(state)){crossFinish(true);return;}renderCross();}
 function crossFinish(ok){if(cross.phase==='read')cross.read=(performance.now()-cross.t0)/1000;
@@ -277,12 +277,12 @@ function crossAll(){if(busy()||!cross||!cross.g)return;cross.phase='demo';render
  const run=()=>{if(!cross||cross.phase!=='demo')return;const e=crossNextModel();
   if(!e||!cross.g){cross.phase='done';renderCross();crossArrow();return;}
   const m=cross.g.half||e;showArrow(m);
-  setTimeout(()=>{arrowGrp.visible=false;log.push(m);renderLog();queue.push({m,dur:reduce?60:460,after:()=>{crossGuideMove(m);renderCross();setTimeout(run,reduce?0:250);}});if(!anim)next();},reduce?60:650);};
+  setTimeout(()=>{arrowGrp.visible=false;log.push(m);renderLog();queue.push({m,dur:reduce?60:460,after:()=>{crossSync();renderCross();setTimeout(run,reduce?0:250);}});if(!anim)next();},reduce?60:650);};
  run();}
-function crossQuit(){cross=null;$('cross').hidden=true;$('nCross').classList.remove('on');startFresh('full');renderLog();save();}
+function crossQuit(){cross=null;$('cross').hidden=true;document.querySelector('.strip').hidden=false;$('nCross').classList.remove('on');startFresh('full');renderLog();save();}
 const CN={W:'白',Y:'黄',G:'緑',B:'青',O:'オレンジ',R:'赤'};
 const sw=c=>`<span class="sw" style="background:${SW[c]}"></span>`;
-function renderCross(){const box=$('cross');$('nCross').classList.toggle('on',!!cross);box.hidden=!cross;if(!cross)return;
+function renderCross(){const box=$('cross');document.querySelector('.strip').hidden=!!cross;$('nCross').classList.toggle('on',!!cross);box.hidden=!cross;if(!cross)return;
  const ph=cross.phase,res=cross.res;
  $('xLv').innerHTML=LV.map(([v,l])=>`<button type="button" data-xlv="${v}" class="${cross.lv==v?'on':''}">${l}</button>`).join('');
  let say='';
@@ -293,15 +293,15 @@ function renderCross(){const box=$('cross');$('nCross').classList.toggle('on',!!
  else say=res.ok?`クロス完成　${res.mine}手（最短 ${res.opt}手）${res.mine===res.opt?'　最短で揃えた':''}`:`最短は ${res.opt}手`;
  const show=ph==='done'||ph==='demo';
  if(ph==='done'){const g=cross.g,p=g?crossSol().list[g.sel]:null;
-  if(g&&g.i>=p.length)say='クロス完成（最短の手順）';
-  else if(g)say=`ガイド　${g.i+1}/${p.length}手目：矢印のとおりに回す`+(g.half?'（あと1回）':'');
-  else if(g===false)say='手順から外れました。「最初から」で問題の形に戻せます';}
+  if(g&&g.off)say='手順から外れました。左上の戻すで戻るか、「最初から」で問題の形に戻せます';
+  else if(g&&g.i>=p.length)say='クロス完成（最短の手順）';
+  else if(g)say=`ガイド　${g.i+1}/${p.length}手目：矢印のとおりに回す`+(g.half?'（あと1回）':'');}
  $('xSay').textContent=say;
  const B=[];
  if(ph==='read')B.push('<button type="button" class="p" data-x="read">読めた</button>','<button type="button" data-x="give">答えを見る</button>');
  if(ph==='solve')B.push('<button type="button" data-x="retry">最初から</button>','<button type="button" data-x="give">答えを見る</button>');
  if(ph==='done'){const g=cross.g,p=g?crossSol().list[g.sel]:null;
-  if(g&&g.i<p.length)B.push('<button type="button" data-x="one">お手本で1手</button>','<button type="button" data-x="all">通しで見る</button>');
+  if(g&&!g.off&&g.i<p.length)B.push('<button type="button" data-x="one">お手本で1手</button>','<button type="button" data-x="all">通しで見る</button>');
   B.push('<button type="button" data-x="gstart">最初から</button>','<button type="button" class="p" data-x="new">次の問題</button>');}
  $('xBtns').innerHTML=B.join('');
  // ヒント・ほかの手順（細いリンクを1行に）
@@ -322,14 +322,15 @@ function renderCross(){const box=$('cross');$('nCross').classList.toggle('on',!!
 // 答えのガイド：問題の形に戻して、選んだ最短手順の次の1手を矢印で出す。指で回すと進む
 function crossGuide(sel){if(busy()||!cross)return;state=cross.base.slice();layout();log=[];redo=[];renderLog();$('toast').hidden=true;
  cross.g={sel,i:0,half:null};cross.phase='done';renderCross();crossArrow();}
-function crossNextModel(){const g=cross&&cross.g;if(!g)return null;const p=crossSol().list[g.sel];return g.i<p.length?X.MOVES[p[g.i]].name:null;}
+function crossNextModel(){const g=cross&&cross.g;if(!g||g.off)return null;const p=crossSol().list[g.sel];return g.i<p.length?X.MOVES[p[g.i]].name:null;}
 function crossArrow(){if(!cross||cross.phase!=='done'||!cross.g){arrowGrp.visible=false;return;}const e=crossNextModel();
  if(!e){arrowGrp.visible=false;return;}showArrow(cross.g.half||e);}
-// 回した1手が、ガイドの次の手と合っているか（180度はスワイプ2回で1手）
-function crossGuideMove(m){const g=cross.g,e=crossNextModel();if(!e)return;
- if(m===e){g.i++;g.half=null;}
- else if(e.endsWith('2')&&m[0]===e[0]&&!m.endsWith('2')){if(!g.half)g.half=m;else if(g.half===m){g.i++;g.half=null;}else cross.g=false;}
- else cross.g=false;}
+// 回した手の記録（log）を最初から手順と照らし合わせて、ガイドの位置を決め直す（戻すと1手前に戻る）。180度はスワイプ2回で1手
+function crossSync(){const g=cross&&cross.g;if(!g)return;const p=crossSol().list[g.sel];g.i=0;g.half=null;g.off=false;
+ for(const m of log){const e=g.i<p.length?X.MOVES[p[g.i]].name:null;
+  if(e&&m===e&&!g.half){g.i++;}
+  else if(e&&e.endsWith('2')&&m[0]===e[0]&&!m.endsWith('2')&&(!g.half||g.half===m)){if(g.half){g.i++;g.half=null;}else g.half=m;}
+  else{g.off=true;break;}}}
 function colorOfCenter(s,n){const t=s.find(t=>t.p.join()===n.join()&&t.n.join()===n.join());return t?t.c:'W';}
 $('cross').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||!cross)return;
  if(b.dataset.xlv)crossNew(b.dataset.xlv==='any'?'any':+b.dataset.xlv);
