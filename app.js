@@ -87,7 +87,7 @@ function tickTimer(){if(cf){$('time').textContent='';return;}if(cross){const now
   $('time').textContent=(cross.phase==='read'?'読み ':'')+s.toFixed(1);$('time').style.color=cross.phase==='read'&&s>15?'#E0337A':'';return;}
  $('time').style.color='';const ms=t0?((tEnd||performance.now())-t0):0;$('time').textContent=fmt(ms);}
 const GMODE={g2:'F2L',g3:'OLL',g4:'PLL'};
-const MODE_NAME=m=>m==='full'?'':m==='cross'?'クロス':m==='cfop'?'CFOP':m==='ll'?'OLL・PLL':m==='f2l'?'F2L':GMODE[m]?'練習 '+GMODE[m]+' から':'練習 '+m.slice(1)+'から';
+const MODE_NAME=m=>m==='full'?'':m==='cross'?'クロス':m==='cfop'?'CFOP':m==='ll'?'OLL・PLL':m==='f2l'?'F2L':m==='ll1'?'1回で OLL・PLL':GMODE[m]?'練習 '+GMODE[m]+' から':'練習 '+m.slice(1)+'から';
 function doMove(m,{dur=110}={}){
  if(scrambled&&!t0&&!'xyz'.includes(m[0])){t0=performance.now();tEnd=null;}
  log.push(m);redo=[];guideOnMove(m);
@@ -153,6 +153,7 @@ function renderGuide(){const box=$('guide');box.hidden=!guideOn;if(!guideOn)retu
   $('gText').textContent='シャッフル（または練習）で崩すと、白の十字 → F2L → OLL → PLL の4ステップで、次に回す手を矢印で出します。白の十字のあとは定番の手順です。黄色を上にして持つ解き方です。';
   $('gSeg').textContent='';$('gChips').innerHTML='';$('gHold').innerHTML='';$('gButtons').hidden=true;faceLabels(null);return;}
  $('gStep').textContent=G.step>=5?'完成':`ステップ${G.step}/4`;
+ const gl=$('gLook');gl.hidden=!(G.step===3||G.step===4)||!!auto;if(!gl.hidden){const lk=lookMode();gl.innerHTML='OLL・PLL：'+[[2,'2回に分ける'],[1,'1回で']].map(([v,n])=>`<button type="button" data-look="${v}" class="${v===lk?'on':''}">${n}</button>`).join('');}
  $('gTitle').textContent=G.title;
  const cur=G.steps[gi];
  $('gButtons').hidden=!cur||!!auto;
@@ -163,22 +164,26 @@ function renderGuide(){const box=$('guide');box.hidden=!guideOn;if(!guideOn)retu
  $('gHold').innerHTML=holdHtml(cur.k,ok)+(!ok&&!cur.hold?'<span class="holdnote">今の向きのままなら、記号より矢印のとおりに回してください</span>':'');
  const al=$('gAlign');if(al)al.onclick=()=>alignTo(cur.k==null?0:cur.k);
  // ステップ（F2L は1組）の最初から最後までを1行に。手数は U2 も1手で数える
- const all=G.steps.filter(s=>!s.hold&&!(s.parts>1&&s.part===1)).length;
+ const all=G.steps.filter(s=>!s.hold&&!(s.part>0)).length;
  const lab=cur.hold?(G.steps[gi+1]?G.steps[gi+1].label:''):cur.label;
  const many=new Set(G.steps.filter(s=>!s.hold).map(s=>s.label)).size>1;
- $('gSeg').textContent=`${G.goal}まで ${all}手`+(cur.hold?'　向きを合わせてから':many?`　いま：${lab}`:'')+(!cur.hold&&cur.parts>1&&cur.part===1?'（あと1回）':'');
+ $('gSeg').textContent=`${G.goal}まで ${all}手`+(cur.hold?'　向きを合わせてから':many?`　いま：${lab}`:'')+(!cur.hold&&cur.parts>1?(/^[rludfb]/.test(cur.full)?`（${cur.full}＝${C.splitWide(cur.full).join(' ')}${cur.part>0?`。あと${cur.parts-cur.part}回`:''}）`:cur.part>0?`（あと${cur.parts-cur.part}回）`:''):'');
  faceLabels(cur.k!=null?cur.k:(vk>=0?vk:null));
  $('gChips').innerHTML=guideChips(0,G.steps.length-1);
  $('gOne').textContent=cur.hold?'この向きにする':'お手本で1手';}
 function guideChips(a,b){const it=[];
  for(let i=a;i<=b;i++){const s=G.steps[i];
   if(s.hold){it.push({hold:true,i0:i,i1:i,t:'持ち替え'+(s.y?' '+s.y:'')});continue;}
-  if(s.parts>1&&s.part===1&&it.length&&!it[it.length-1].hold&&it[it.length-1].i0===i-1)continue;
-  it.push({i0:i,i1:s.parts>1&&s.part===0?i+1:i,t:s.parts>1?s.full:s.frameMove});}
+  if(s.parts>1&&s.part>0&&it.length&&!it[it.length-1].hold&&it[it.length-1].i0===i-s.part)continue;
+  it.push({i0:i,i1:s.parts>1&&s.part===0?i+s.parts-1:i,t:s.parts>1?s.full:s.frameMove});}
  const chip=o=>{const cls=o.i1<gi?' done':o.i0<=gi&&gi<=o.i1?' now':'';return `<span class="chip${cls}">${o.t}</span>`;};
  const hs=it.filter(o=>o.hold),ms=it.filter(o=>!o.hold);let k=0;
  return hs.map(chip).join('')+window.CFOP.chunks(ms.map(o=>o.t)).map(c=>{const part=ms.slice(k,k+c.n);k+=c.n;
   return c.name?`<span class="cgrp"><span class="crow">${part.map(chip).join('')}</span><span class="cname">${c.name}</span></span>`:part.map(chip).join('');}).join('');}
+function lookMode(){try{return localStorage.getItem('cube-look')==='1'?1:2;}catch(_){return 2;}}
+function setLookMode(n){try{localStorage.setItem('cube-look',String(n));}catch(_){}C.setLook(n);}
+C.setLook(lookMode());
+$('gLook').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||busy())return;setLookMode(+b.dataset.look);guideDirty=true;onIdle();});
 function toggleGuide(){if(!guideOn&&cross)crossQuit();if(!guideOn&&cf)cfQuit();guideOn=!guideOn;guideDirty=true;if(!guideOn&&auto)stopAuto();save();if(!busy())onIdle();renderGuide();if(!guideOn){arrowGrp.visible=false;markTarget(null);if(!cross&&!cf)faceLabels(null);}}
 function guideOne(){if(busy()||!G||!G.steps[gi])return;const c=G.steps[gi];if(c.hold){alignTo(c.k);return;}doMove(c.model,{dur:200});}
 function guideAll(){if(busy()||!G||!G.steps[gi])return;let end=gi;if(G.steps[end].hold)end++;while(end+1<G.steps.length&&!G.steps[end+1].hold)end++;
@@ -224,7 +229,8 @@ function openTime(){const all=records();const modes=['full','g2','g3','g4'];
  openSheet(head('タイム')+(cards||'<div class="card"><div class="sub">シャッフルしてから6面そろえると、ここにタイムが残ります。</div></div>'));}
 $('sheet').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
  if(t.hasAttribute('data-close'))closeSheet();
- else if(t.dataset.ll!=null)casePractice({list:t.dataset.list,i:+t.dataset.ll});
+ else if(t.dataset.lltab)openList(t.dataset.lltab);
+ else if(t.dataset.ll!=null){if(t.dataset.list==='ll1')ll1Practice(+t.dataset.ll);else casePractice({list:t.dataset.list,i:+t.dataset.ll});}
  else if(t.hasAttribute('data-auto'))startAuto();
  else if(t.dataset.practice){closeSheet();const n=+t.dataset.practice;n===1?scramble():practice(n);}
  else if(t.hasAttribute('data-reset')){closeSheet();resetCube();}});
@@ -366,7 +372,7 @@ function cfStart(base,steps,kase){const tok=[];
  state=base.slice();layout();startFresh(kase==null?'cfop':kase.list);scrambled=false;renderLog();cfSync();renderCF();cfArrow();hideHint();}
 // ---------- OLL・PLL 一覧（2ルックの16個）。図は上から見た形で、下が手前（緑）
 const LLF=()=>window.CFOP;
-function llState(e){return X.applyMoves(X.solved(),LLF().invSeq(e.moves));}
+function llState(e){return e.names&&!e.moves?(e.col=e.col||C.toCol(C.applyAll(C.solved(),C.invSeq(e.names)))):X.applyMoves(X.solved(),LLF().invSeq(e.moves));}
 function llSvg(e){const col=llState(e),pll=e.group.startsWith('PLL'),ST=X.stickers;
  const at=(c,n)=>col[ST.findIndex(s=>s.c.join()===c.join()&&s.n.join()===n.join())];
  const fill=v=>pll?SW[v]:v==='Y'?SW.Y:'var(--llgray)';
@@ -391,12 +397,15 @@ function f2lSvg(e){const col=llState(e),ST=X.stickers,cub={};
  return `<svg viewBox="0 0 100 100" width="84" height="84" aria-hidden="true">${o}</svg>`;}
 const CASE={ll:{list:()=>LLF().LL,title:'OLL・PLL 一覧',svg:e=>llSvg(e),
   intro:'2ルックで覚える16個。図は上から見た形で、下が手前です。黄色を上・白を下にして、図と同じ向きに持って手順を回します。「練習」でキューブがその形になります（上の向きは毎回変わります）。'},
+ ll1:{list:()=>window.LL1.LIST,title:'OLL・PLL 一覧',svg:e=>llSvg(e),
+  intro:'1回でやる78個（OLL 57個・PLL 21個）。OLL は上の辺の黄色の形（十字・L字・横一列・点）で分けていて、十字の7個は2ルックと同じ名前、ほかの番号はこのアプリの並びです（攻略サイトの番号とは違います）。図は上から見た形で、下が手前です。「練習」でキューブがその形になり、ガイドが「1回で」に切り替わって案内します。'},
  f2l:{list:()=>LLF().F2L_LIST,title:'F2L 一覧',svg:e=>f2lSvg(e),
   intro:'右手前のスロットに入れる41通り。並びはこのアプリの分け方で、攻略サイトの番号とは違います。図は右手前の斜め上から見た形で、色が付いているのが入れる組（白・緑・オレンジの角と、緑・オレンジの辺）です。左手前に入れるときは、左右を反転した手順（R を L に、回す向きを逆に）になります。「練習」でキューブがその形になります（上の向きは毎回変わります）。'}};
 function openList(kind){const K=CASE[kind];let g='';
  const body=K.list().map((e,i)=>{const h=e.group!==g?`<h3 class="llg">${e.group}</h3>`:'';g=e.group;
-  return h+`<div class="card llc">${K.svg(e)}<div class="llb"><b>${e.name}</b>${kind==='ll'?`<div class="sub">${e.hint}</div>`:''}<div class="llm">${llMoves(e.moves.map(m=>X.MOVES[m].name))}</div><button type="button" data-list="${kind}" data-ll="${i}">練習</button></div></div>`;}).join('');
- openSheet(head(K.title)+`<div class="sub" style="font-size:12px;color:var(--muted)">${K.intro}</div>`+body);}
+  return h+`<div class="card llc">${K.svg(e)}<div class="llb"><b>${e.name}</b>${kind!=='f2l'&&e.hint?`<div class="sub">${e.hint}</div>`:''}<div class="llm">${llMoves(e.names&&!e.moves?e.names:e.moves.map(m=>X.MOVES[m].name))}</div><button type="button" data-list="${kind}" data-ll="${i}">練習</button></div></div>`;}).join('');
+ const tabs=kind==='f2l'?'':`<div class="lltab">${[['ll','2回に分ける（16個）'],['ll1','1回で（78個）']].map(([k,n])=>`<button type="button" data-lltab="${k}" class="${k===kind?'on':''}">${n}</button>`).join('')}</div>`;
+ openSheet(head(K.title)+tabs+`<div class="sub" style="font-size:12px;color:var(--muted)">${K.intro}</div>`+body);}
 // 一覧の手順を型で区切って見せる：名前のある4手は記号の下に名前、3手はかっこ、ほかはそのまま（区切れない手順はそのまま1つの型）
 function llMoves(names){let k=0;return window.CFOP.chunks(names).map(c=>{const p=names.slice(k,k+c.n).join(' ');k+=c.n;
  return c.name?`<span class="ck"><span>${p}</span><small>${c.name}</small></span>`:c.n>1?`<span class="nw">(${p})</span>`:p;}).join(' ');}
@@ -407,6 +416,11 @@ function casePractice(kase){if(busy())return;closeSheet();if(guideOn)toggleGuide
  const base=C.applyAll(C.solved(),setup);
  const mv=LLF().simplify((AI[k]?[X.MOVE_BY_NAME[AI[k]]]:[]).concat(e.moves));
  cfStart(base,[{label:e.name,rot:'',hold:0,note:'',moves:mv,names:mv.map(m=>X.MOVES[m].name)}],kase);}
+// 「1回で」の練習：その形（U の向きはランダム）にして、ガイドを「1回で」で開く（M・r を使う手順は CFOP のお手本の仕組みでは扱えないため）
+function ll1Practice(i){if(busy())return;closeSheet();if(cross)crossQuit();if(cf)cfQuit();
+ const e=window.LL1.LIST[i],AU=['','U','U2',"U'"][Math.floor(Math.random()*4)];
+ let s=C.applyAll(C.solved(),C.invSeq(e.names));if(AU)s=C.apply(s,AU);
+ state=s;layout();startFresh('ll1');scrambled=true;setLookMode(1);guideOn=true;guideDirty=true;renderLog();save();onIdle();renderGuide();}
 function cfQuit(){cf=null;faceLabels(null);$('cfop').hidden=true;$('nCfop').classList.remove('on');document.querySelector('.strip').hidden=false;arrowGrp.visible=false;startFresh('full');renderLog();save();}
 function cfRestart(){if(busy()||!cf)return;cf.auto=false;state=cf.base.slice();layout();log=[];redo=[];renderLog();cf.ydone=new Set();cfSync();renderCF();cfArrow();}
 // 回した手の記録を最初から照らし合わせて、いまの位置を決める（y の札は飛ばして数える。180度はスワイプ2回で1手）

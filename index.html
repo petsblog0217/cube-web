@@ -52,6 +52,10 @@ h1{font-size:16px;font-weight:800;margin:0;color:var(--muted)}
 .link{border:0;background:none;color:var(--accent);font:inherit;font-size:13px;padding:4px}
 .guide{background:var(--surface);border-radius:18px;padding:10px 12px;display:grid;gap:6px}
 .gh{display:flex;align-items:center;gap:8px}
+.gmode{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.gmode button{border:1.5px solid var(--line,#C9D1DC);background:transparent;color:inherit;border-radius:999px;padding:4px 12px;font:inherit;font-weight:800;font-size:13px}
+.gmode button.on{border-color:var(--accent);background:var(--accent);color:var(--accent-ink,#fff)}
+.lltab{display:flex;gap:6px;margin:4px 0 8px}.lltab button{flex:1;height:36px;border-radius:10px;border:1.5px solid var(--line,#C9D1DC);background:transparent;color:inherit;font:inherit;font-weight:800;font-size:13px}.lltab button.on{border-color:var(--accent);background:var(--accent);color:var(--accent-ink,#fff)}
 .gopen{background:var(--surface);border:0;border-radius:14px;height:36px;font-size:14px;font-weight:700;color:var(--accent);width:100%}
 .step{font-size:12px;font-weight:800;color:var(--accent-ink);background:var(--accent);border-radius:999px;padding:1px 9px;white-space:nowrap}
 .gt{font-weight:800;font-size:15px;flex:1}
@@ -147,6 +151,7 @@ td{padding:3px 2px;border-bottom:1px solid var(--line)}
  <section class="guide" id="guide" hidden>
   <div class="gh"><span class="step" id="gStep"></span><span class="gt" id="gTitle"></span><button type="button" class="link" id="gClose">閉じる</button></div>
   <div class="gx" id="gText"></div>
+  <div class="gmode" id="gLook" hidden></div>
   <div class="hold" id="gHold"></div>
   <div class="seglabel" id="gSeg"></div>
   <div class="chips" id="gChips"></div>
@@ -193,6 +198,7 @@ td{padding:3px 2px;border-bottom:1px solid var(--line)}
 <script src="core.js"></script>
 <script src="cross.js"></script>
 <script src="cfop.js"></script>
+<script src="ll1.js"></script>
 <script src="app.js"></script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script>
 </body></html>

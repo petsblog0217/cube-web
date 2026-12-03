@@ -12,7 +12,10 @@ function rot(v,ax,q){q=((q%4)+4)%4;let [x,y,z]=v;for(let i=0;i<q;i++){if(ax===0)
 function parse(m){let q=1;if(m.endsWith('2'))q=2;else if(m.endsWith("'"))q=-1;return [m[0],q];}
 function moveInfo(m){const [b,q]=parse(m);const [ax,layer,sg]=DEF[b];return {ax,layer,t:sg*q};}
 const inLayer=(p,mi)=>mi.layer===null||p[mi.ax]===mi.layer;
-function apply(s,m){const mi=moveInfo(m);return s.map(st=>inLayer(st.p,mi)?{p:rot(st.p,mi.ax,mi.t),n:rot(st.n,mi.ax,mi.t),c:st.c}:st);}
+// 2段まとめて回す手（r など）は、外の面＋真ん中の段に分ける（r＝R M'、u＝U E'、f＝F S など）
+const WIDE={r:['R','M',-1],l:['L','M',1],u:['U','E',-1],d:['D','E',1],f:['F','S',1],b:['B','S',-1]};
+function splitWide(m){const w=WIDE[m[0]];if(!w)return [m];const suf=m.slice(1);const flip=suf==="'"?'':suf==='2'?'2':"'";return [w[0]+suf,w[1]+(w[2]>0?suf:flip)];}
+function apply(s,m){if(WIDE[m[0]])return applyAll(s,splitWide(m));const mi=moveInfo(m);return s.map(st=>inLayer(st.p,mi)?{p:rot(st.p,mi.ax,mi.t),n:rot(st.n,mi.ax,mi.t),c:st.c}:st);}
 function applyAll(s,ms){for(const m of ms)s=apply(s,m);return s;}
 function inv(m){const [b,q]=parse(m);if(q===2)return m;return q===1?b+"'":b;}
 function invSeq(ms){return ms.slice().reverse().map(inv);}
@@ -39,9 +42,13 @@ function frames(s){
 // 持ち方 fr で見た状態（上＝黄、手前＝fr.f）
 function toFrame(s,fr){const T=v=>[dot(v,fr.r),dot(v,fr.u),dot(v,fr.f)];return s.map(t=>({p:T(t.p),n:T(t.n),c:t.c}));}
 // 持ち方 fr での手（R U など）を、画面のキューブの手に直す
-function frameMoveToModel(m,fr){const [b,q]=parse(m);const suf=m.slice(1);
+function frameMoveToModel(m,fr){const b=m[0];const suf=m.slice(1);
  const map={U:fr.u,D:neg(fr.u),F:fr.f,B:neg(fr.f),R:fr.r,L:neg(fr.r)};
- return faceByNormal(map[b])+suf;}
+ if(map[b])return faceByNormal(map[b])+suf;
+ // 真ん中の段：M は L と、E は D と、S は F と同じ向きに回る。持ち方で反対側の面になったら向きを逆に
+ const like={M:'L',E:'D',S:'F'}[b];if(!like)throw new Error('手の名前 '+m);
+ const w=faceByNormal(map[like]);const sl={L:['M',1],R:['M',-1],D:['E',1],U:['E',-1],F:['S',1],B:['S',-1]}[w];
+ return sl[0]+(sl[1]>0?suf:suf==="'"?'':suf==='2'?'2':"'");}
 
 // ---- 見る（持ち方の座標で）
 function stickerAt(s,p,n){return s.find(t=>eq(t.p,p)&&eq(t.n,n));}
@@ -56,9 +63,13 @@ const crossDone=s=>countSolved(s,BOTTOM_EDGES)===4;
 
 // 持ち方を試す順番。guide() が「今見ている向き」を先頭にする
 let ORDER=[0,1,2,3];
+function ySt(s,k){for(let i=0;i<k;i++)s=apply(s,'y');return s;}
 
 const xc=()=>G.CrossCore||(typeof require==='function'?(require('./cross.js'),globalThis.CrossCore):null);
 const cfo=()=>{xc();return G.CFOP||(typeof require==='function'?(require('./cfop.js'),globalThis.CFOP):null);};
+// OLL・PLL を2回に分ける（2）か1回でやる（1）か。画面の切り替えで変える
+let LOOK=2;const setLook=n=>{LOOK=n===1?1:2;};
+const ll1=()=>{return G.LL1||(typeof require==='function'?(require('./ll1.js'),globalThis.LL1):null);};
 const toCol=s=>xc().stickers.map(st=>s.find(t=>t.p.join()===st.c.join()&&t.n.join()===st.n.join()).c);
 // 1つの段（持ち方 k, 手の並び, 名前）
 const seg=(k,moves,label,say,holdSay)=>({k:k==null?null:((k%4)+4)%4,moves,label,say,holdSay});
@@ -87,6 +98,11 @@ function plan(s0){
   else if(r.ext)text+='組がほかのスロットに入り込んでいるので、先に上の段へ取り出してから入れます。';
   return {step:2,goal:'この組が入る',title:`F2L ${r.n}つ目（${A}・${B}）`,text,segs:r.segs.map(x=>seg(k,x.names,nm)),target:r.corner};
  }
+ if(LOOK===1&&r.kind!=='auf'){const L=ll1();const kind=r.kind.startsWith('oll')?'oll':'pll';const k1=ORDER[0];const q=L.find(ySt(s0,k1),kind);if(!q)return stuck(kind==='oll'?3:4);
+  const segs=[];if(q.auf)segs.push(seg(k1,[q.auf],'U で向きを合わせる'));segs.push(seg(k1,q.e.names,q.e.name));
+  const hint=q.e.hint?`見分け方：${q.e.hint}。`:'';
+  return kind==='oll'?{step:3,goal:'黄色の面',title:`OLL（1回で）：${q.e.name}`,text:`「${q.e.name}」の形。${hint}`+(q.auf?'先に U で向きを合わせてから回します。':''),segs}
+   :{step:4,goal:'6面そろう',title:`PLL（1回で）：${q.e.name}`,text:`「${q.e.name}」の形。${hint}`+(q.auf?'先に U で向きを合わせてから回します。':''),segs};}
  if(r.kind==='auf')return {step:4,goal:'6面そろう',title:'最後の仕上げ',text:'U を回すと6面そろいます。',segs:r.segs.map(x=>seg(k,x.names,'U でそろえる'))};
  const KIND={oll1:[3,'OLL 1（黄色の十字）','黄色の十字'],oll2:[3,'OLL 2（黄色の面）','黄色の面'],pll1:[4,'PLL 1（角）','角がそろう'],pll2:[4,'PLL 2（辺）','6面そろう']}[r.kind];
  const hint=n=>{const e=F.LL.find(x=>x.name===n&&x.group===KIND[1]);return e&&e.hint?`見分け方：${e.hint}。`:'';};
@@ -106,8 +122,10 @@ function guide(state,prefK){
   const fr=frs[sg.k===null?p0:sg.k];
   for(const fm of sg.moves){
    // 180度は2回に分けて案内する（スワイプは1回で90度のため）
-   let parts=[fm];
-   if(fm.endsWith('2')){const prev=sg.moves.slice(0,sg.moves.indexOf(fm)).reverse().find(m=>m[0]===fm[0]&&!m.endsWith('2'));const one=prev&&prev.endsWith("'")?fm[0]+"'":fm[0];parts=[one,one];}
+   const prev=sg.moves.slice(0,sg.moves.indexOf(fm)).reverse().find(m=>m[0]===fm[0]&&!m.endsWith('2'));
+   let parts;
+   if(fm.endsWith('2')){const one=fm[0]+(prev&&prev.endsWith("'")?"'":'');const c=splitWide(one);parts=c.length>1?[c[0],c[0],c[1],c[1]]:[one,one];}
+   else parts=splitWide(fm);
    parts.forEach((pm,j)=>steps.push({k:sg.k,label:sg.label,say:sg.say||p.text,frameMove:pm,full:fm,part:j,parts:parts.length,model:frameMoveToModel(pm,fr)}));}}
  // 選んだ部品の位置（画面のキューブの座標）
  let target=null;if(p.target){const f=frs[0];const v=p.target;target=[0,1,2].map(i=>v[0]*f.r[i]+v[1]*f.u[i]+v[2]*f.f[i]);}
@@ -122,6 +140,6 @@ function autoSolve(state,untilStep,limit){limit=limit||600;const out=[];let s=st
 function scrambleSeq(rand,n){rand=rand||Math.random;n=n||22;const faces=['U','D','R','L','F','B'];const axis={U:1,D:1,R:0,L:0,F:2,B:2};let prev=null,seq=[];
  while(seq.length<n){const f=faces[Math.floor(rand()*6)];if(prev&&axis[f]===axis[prev])continue;seq.push(f+['',"'",'2'][Math.floor(rand()*3)]);prev=f;}return seq;}
 
-const API={_t:{crossDone,pieceSolved,countSolved,centerColor},COLORS,NAMEJ,solved,DEF,rot,parse,moveInfo,inLayer,apply,applyAll,inv,invSeq,isSolved,NAME,guide,plan,frames,toFrame,frameMoveToModel,autoSolve,scrambleSeq,FACE_N};
+const API={setLook,toCol,splitWide,ySt,_t:{crossDone,pieceSolved,countSolved,centerColor},COLORS,NAMEJ,solved,DEF,rot,parse,moveInfo,inLayer,apply,applyAll,inv,invSeq,isSolved,NAME,guide,plan,frames,toFrame,frameMoveToModel,autoSolve,scrambleSeq,FACE_N};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;else G.Cube=API;
 })(typeof window!=='undefined'?window:globalThis);
