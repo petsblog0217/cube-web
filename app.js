@@ -153,7 +153,7 @@ function renderGuide(){const box=$('guide');box.hidden=!guideOn;if(!guideOn)retu
   $('gText').textContent='シャッフル（または練習）で崩すと、白の十字 → F2L → OLL → PLL の4ステップで、次に回す手を矢印で出します。白の十字のあとは定番の手順です。黄色を上にして持つ解き方です。';
   $('gSeg').textContent='';$('gChips').innerHTML='';$('gHold').innerHTML='';$('gButtons').hidden=true;faceLabels(null);return;}
  $('gStep').textContent=G.step>=5?'完成':`ステップ${G.step}/4`;
- const gm=$('gMode');gm.hidden=G.step!==1||!!auto;if(!gm.hidden){const cm=crossMode();gm.innerHTML='作り方：'+[['one','1本ずつ'],['all','まとめて最短']].map(([v,n])=>`<button type="button" data-cm="${v}" class="${v===cm?'on':''}">${n}</button>`).join('');}$('gTitle').textContent=G.title;
+ $('gTitle').textContent=G.title;
  const cur=G.steps[gi];
  $('gButtons').hidden=!cur||!!auto;
  if(!cur){$('gText').textContent=G.text;$('gSeg').textContent='';$('gChips').innerHTML='';$('gHold').innerHTML='';faceLabels(null);return;}
@@ -162,13 +162,13 @@ function renderGuide(){const box=$('guide');box.hidden=!guideOn;if(!guideOn)retu
  const vk=viewK();const ok=cur.k==null?vk>=0:vk===cur.k;
  $('gHold').innerHTML=holdHtml(cur.k,ok)+(!ok&&!cur.hold?'<span class="holdnote">今の向きのままなら、記号より矢印のとおりに回してください</span>':'');
  const al=$('gAlign');if(al)al.onclick=()=>alignTo(cur.k==null?0:cur.k);
- // 今の段（持ち替えなら、その次の段まで）を並べる
- const segOf=i=>{let a=i,b=i;const c=G.steps[i];while(a>0&&!G.steps[a-1].hold&&G.steps[a-1].label===c.label&&G.steps[a-1].k===c.k)a--;while(b<G.steps.length-1&&!G.steps[b+1].hold&&G.steps[b+1].label===c.label&&G.steps[b+1].k===c.k)b++;return [a,b];};
- let a,b;if(cur.hold){a=gi;b=G.steps[gi+1]?segOf(gi+1)[1]:gi;}else[a,b]=segOf(gi);
+ // ステップ（F2L は1組）の最初から最後までを1行に。手数は U2 も1手で数える
+ const all=G.steps.filter(s=>!s.hold&&!(s.parts>1&&s.part===1)).length;
  const lab=cur.hold?(G.steps[gi+1]?G.steps[gi+1].label:''):cur.label;
- $('gSeg').textContent=(cur.hold?'向きを合わせたら：':'')+lab+(!cur.hold&&cur.parts>1&&cur.part===1?'（あと1回）':'');
+ const many=new Set(G.steps.filter(s=>!s.hold).map(s=>s.label)).size>1;
+ $('gSeg').textContent=`${G.goal}まで ${all}手`+(cur.hold?'　向きを合わせてから':many?`　いま：${lab}`:'')+(!cur.hold&&cur.parts>1&&cur.part===1?'（あと1回）':'');
  faceLabels(cur.k!=null?cur.k:(vk>=0?vk:null));
- $('gChips').innerHTML=guideChips(a,b);
+ $('gChips').innerHTML=guideChips(0,G.steps.length-1);
  $('gOne').textContent=cur.hold?'この向きにする':'お手本で1手';}
 function guideChips(a,b){const it=[];
  for(let i=a;i<=b;i++){const s=G.steps[i];
@@ -179,10 +179,6 @@ function guideChips(a,b){const it=[];
  const hs=it.filter(o=>o.hold),ms=it.filter(o=>!o.hold);let k=0;
  return hs.map(chip).join('')+window.CFOP.chunks(ms.map(o=>o.t)).map(c=>{const part=ms.slice(k,k+c.n);k+=c.n;
   return c.name?`<span class="cgrp"><span class="crow">${part.map(chip).join('')}</span><span class="cname">${c.name}</span></span>`:part.map(chip).join('');}).join('');}
-function crossMode(){try{return localStorage.getItem('cube-crossmode')==='all'?'all':'one';}catch(_){return 'one';}}
-C.setCrossMode(crossMode());
-$('gMode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||busy())return;try{localStorage.setItem('cube-crossmode',b.dataset.cm);}catch(_){}
- C.setCrossMode(b.dataset.cm);guideDirty=true;onIdle();});
 function toggleGuide(){if(!guideOn&&cross)crossQuit();if(!guideOn&&cf)cfQuit();guideOn=!guideOn;guideDirty=true;if(!guideOn&&auto)stopAuto();save();if(!busy())onIdle();renderGuide();if(!guideOn){arrowGrp.visible=false;markTarget(null);if(!cross&&!cf)faceLabels(null);}}
 function guideOne(){if(busy()||!G||!G.steps[gi])return;const c=G.steps[gi];if(c.hold){alignTo(c.k);return;}doMove(c.model,{dur:200});}
 function guideAll(){if(busy()||!G||!G.steps[gi])return;let end=gi;if(G.steps[end].hold)end++;while(end+1<G.steps.length&&!G.steps[end+1].hold)end++;

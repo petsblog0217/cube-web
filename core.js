@@ -57,8 +57,6 @@ const crossDone=s=>countSolved(s,BOTTOM_EDGES)===4;
 // 持ち方を試す順番。guide() が「今見ている向き」を先頭にする
 let ORDER=[0,1,2,3];
 
-// 白の十字の作り方：'one'＝1本ずつ（できた所は崩さない）／'all'＝4本まとめて最短。画面の切り替えで変える
-let CROSS_MODE='one';const setCrossMode=m=>{CROSS_MODE=m==='all'?'all':'one';};
 const xc=()=>G.CrossCore||(typeof require==='function'?(require('./cross.js'),globalThis.CrossCore):null);
 const cfo=()=>{xc();return G.CFOP||(typeof require==='function'?(require('./cfop.js'),globalThis.CFOP):null);};
 const toCol=s=>xc().stickers.map(st=>s.find(t=>t.p.join()===st.c.join()&&t.n.join()===st.n.join()).c);
@@ -71,16 +69,11 @@ const stuck=n=>({step:n,stuck:true,title:'手順が見つかりません',text:'
 // ---- ステップの判断。s0 は「持ち方0」で見た状態。返すのは {step,title,text,segs}
 function plan(s0){
  if(isSolved(s0))return {step:5,title:'完成',text:'6面そろっています。',segs:[]};
- // ステップ1：白の十字（白を下にしたまま直接作る。1本ずつ／まとめて最短。計算は cross.js）
+ // ステップ1：白の十字（白を下にしたまま、クロス練習と同じ最短。同じ手数なら回しやすい手順。計算は cross.js）
  if(!crossDone(s0)){
-  const X=xc();const col=toCol(s0);const k=ORDER[0];
-  const nm=path=>path.map(m=>X.MOVES[X.renameForFront(m,k)].name);
-  if(CROSS_MODE==='all'){const r=X.solutions(col,1,k);const path=r.list[0];if(!path)return stuck(1);
-   return {step:1,title:'白の十字（まとめて最短）',text:`白の十字を最短の${path.length}手で作ります。同じ手数なら回しやすい手順です。`,segs:[seg(k,nm(path),'白の十字')]};}
-  const r=X.oneEdge(col,k);if(!r)return stuck(1);
-  const si=X.edgeStickers[r.edge],c=NJ(col[X.partner[si]]),done=[0,1,2,3].filter(j=>X.crossPos(col)[j]===X.GOAL[j]).length;
-  return {step:1,title:`白の十字（1本ずつ ${done}/4）`,text:`光っている白エッジ（白・${c}）を、白が下を向くように${c}のセンターの下へ入れます。入っている白エッジは崩しません。`,
-   segs:[seg(k,nm(r.path),`白・${c}を入れる`)],target:X.stickers[si].c.slice()};
+  const X=xc();const k=ORDER[0];const path=X.solutions(toCol(s0),1,k).list[0];if(!path)return stuck(1);
+  return {step:1,goal:'クロス完成',title:'白の十字',text:`白の十字を最短の${path.length}手で作ります。同じ手数なら回しやすい手順です。`,
+   segs:[seg(k,path.map(m=>X.MOVES[X.renameForFront(m,k)].name),'白の十字')]};
  }
  // ステップ2〜4：F2L → OLL → PLL（定番の手順。計算は cfop.js）
  const F=cfo();const r=F.nextStep(toCol(s0),ORDER[0]);
@@ -92,13 +85,13 @@ function plan(s0){
   let text=`白・${A}・${B}の組（光っている角と、${A}・${B}の辺）を、${side}のスロットに入れます。`;
   if(r.caseName)text+=`F2L 一覧の「${r.caseName}」${r.mir?'を左右反対にした形':'の形'}です。`;
   else if(r.ext)text+='組がほかのスロットに入り込んでいるので、先に上の段へ取り出してから入れます。';
-  return {step:2,title:`F2L ${r.n}つ目（${A}・${B}）`,text,segs:r.segs.map(x=>seg(k,x.names,nm)),target:r.corner};
+  return {step:2,goal:'この組が入る',title:`F2L ${r.n}つ目（${A}・${B}）`,text,segs:r.segs.map(x=>seg(k,x.names,nm)),target:r.corner};
  }
- if(r.kind==='auf')return {step:4,title:'最後の仕上げ',text:'U を回すと6面そろいます。',segs:r.segs.map(x=>seg(k,x.names,'U でそろえる'))};
- const KIND={oll1:[3,'OLL 1（黄色の十字）'],oll2:[3,'OLL 2（黄色の面）'],pll1:[4,'PLL 1（角）'],pll2:[4,'PLL 2（辺）']}[r.kind];
+ if(r.kind==='auf')return {step:4,goal:'6面そろう',title:'最後の仕上げ',text:'U を回すと6面そろいます。',segs:r.segs.map(x=>seg(k,x.names,'U でそろえる'))};
+ const KIND={oll1:[3,'OLL 1（黄色の十字）','黄色の十字'],oll2:[3,'OLL 2（黄色の面）','黄色の面'],pll1:[4,'PLL 1（角）','角がそろう'],pll2:[4,'PLL 2（辺）','6面そろう']}[r.kind];
  const hint=n=>{const e=F.LL.find(x=>x.name===n&&x.group===KIND[1]);return e&&e.hint?`見分け方：${e.hint}。`:'';};
  const text=r.algs.map(n=>`「${n}」の形。${hint(n)}`).join(' ')+(r.segs.some(x=>x.auf)?'先に U で向きを合わせてから回します。':'');
- return {step:KIND[0],title:`${KIND[1]}：${r.algs.join('＋')}`,text,segs:r.segs.map(x=>seg(k,x.names,x.auf?'U で向きを合わせる':x.name))};
+ return {step:KIND[0],goal:KIND[2],title:`${KIND[1]}：${r.algs.join('＋')}`,text,segs:r.segs.map(x=>seg(k,x.names,x.auf?'U で向きを合わせる':x.name))};
 }
 // 画面のキューブの状態 → ガイド（画面のキューブの手に直したもの付き）
 function guide(state,prefK){
@@ -129,6 +122,6 @@ function autoSolve(state,untilStep,limit){limit=limit||600;const out=[];let s=st
 function scrambleSeq(rand,n){rand=rand||Math.random;n=n||22;const faces=['U','D','R','L','F','B'];const axis={U:1,D:1,R:0,L:0,F:2,B:2};let prev=null,seq=[];
  while(seq.length<n){const f=faces[Math.floor(rand()*6)];if(prev&&axis[f]===axis[prev])continue;seq.push(f+['',"'",'2'][Math.floor(rand()*3)]);prev=f;}return seq;}
 
-const API={setCrossMode,_t:{crossDone,pieceSolved,countSolved,centerColor},COLORS,NAMEJ,solved,DEF,rot,parse,moveInfo,inLayer,apply,applyAll,inv,invSeq,isSolved,NAME,guide,plan,frames,toFrame,frameMoveToModel,autoSolve,scrambleSeq,FACE_N};
+const API={_t:{crossDone,pieceSolved,countSolved,centerColor},COLORS,NAMEJ,solved,DEF,rot,parse,moveInfo,inLayer,apply,applyAll,inv,invSeq,isSolved,NAME,guide,plan,frames,toFrame,frameMoveToModel,autoSolve,scrambleSeq,FACE_N};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;else G.Cube=API;
 })(typeof window!=='undefined'?window:globalThis);
