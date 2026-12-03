@@ -67,8 +67,8 @@ function ySt(s,k){for(let i=0;i<k;i++)s=apply(s,'y');return s;}
 
 const xc=()=>G.CrossCore||(typeof require==='function'?(require('./cross.js'),globalThis.CrossCore):null);
 const cfo=()=>{xc();return G.CFOP||(typeof require==='function'?(require('./cfop.js'),globalThis.CFOP):null);};
-// OLL・PLL を2回に分ける（2）か1回でやる（1）か。画面の切り替えで変える
-let LOOK=2;const setLook=n=>{LOOK=n===1?1:2;};
+// OLL・PLL をそれぞれ2回に分ける（2）か1回でやる（1）か。画面の切り替えで変える（setLook('oll',1) など）
+const LOOK={oll:2,pll:2};const setLook=(kind,n)=>{LOOK[kind]=n===1?1:2;};
 const ll1=()=>{return G.LL1||(typeof require==='function'?(require('./ll1.js'),globalThis.LL1):null);};
 const toCol=s=>xc().stickers.map(st=>s.find(t=>t.p.join()===st.c.join()&&t.n.join()===st.n.join()).c);
 // 1つの段（持ち方 k, 手の並び, 名前）
@@ -98,7 +98,8 @@ function plan(s0){
   else if(r.ext)text+='組がほかのスロットに入り込んでいるので、先に上の段へ取り出してから入れます。';
   return {step:2,goal:'この組が入る',title:`F2L ${r.n}つ目（${A}・${B}）`,text,segs:r.segs.map(x=>seg(k,x.names,nm)),target:r.corner};
  }
- if(LOOK===1&&r.kind!=='auf'){const L=ll1();const kind=r.kind.startsWith('oll')?'oll':'pll';const k1=ORDER[0];const q=L.find(ySt(s0,k1),kind);if(!q)return stuck(kind==='oll'?3:4);
+ const lk=r.kind.startsWith('oll')?'oll':r.kind.startsWith('pll')?'pll':null;
+ if(lk&&LOOK[lk]===1){const L=ll1();const kind=lk;const k1=ORDER[0];const q=L.find(ySt(s0,k1),kind);if(!q)return stuck(kind==='oll'?3:4);
   const segs=[];if(q.auf)segs.push(seg(k1,[q.auf],'U で向きを合わせる'));segs.push(seg(k1,q.e.names,q.e.name));
   const hint=q.e.hint?`見分け方：${q.e.hint}。`:'';
   return kind==='oll'?{step:3,goal:'黄色の面',title:`OLL（1回で）：${q.e.name}`,text:`「${q.e.name}」の形。${hint}`+(q.auf?'先に U で向きを合わせてから回します。':''),segs}

@@ -153,7 +153,8 @@ function renderGuide(){const box=$('guide');box.hidden=!guideOn;if(!guideOn)retu
   $('gText').textContent='シャッフル（または練習）で崩すと、白の十字 → F2L → OLL → PLL の4ステップで、次に回す手を矢印で出します。白の十字のあとは定番の手順です。黄色を上にして持つ解き方です。';
   $('gSeg').textContent='';$('gChips').innerHTML='';$('gHold').innerHTML='';$('gButtons').hidden=true;faceLabels(null);return;}
  $('gStep').textContent=G.step>=5?'完成':`ステップ${G.step}/4`;
- const gl=$('gLook');gl.hidden=!(G.step===3||G.step===4)||!!auto;if(!gl.hidden){const lk=lookMode();gl.innerHTML='OLL・PLL：'+[[2,'2回に分ける'],[1,'1回で']].map(([v,n])=>`<button type="button" data-look="${v}" class="${v===lk?'on':''}">${n}</button>`).join('');}
+ const lkind=G.step===3?'oll':G.step===4&&!/^最後/.test(G.title)?'pll':null;
+ const gl=$('gLook');gl.hidden=!lkind||!!auto;if(!gl.hidden){const lk=lookMode(lkind);gl.dataset.kind=lkind;gl.innerHTML=lkind.toUpperCase()+'：'+[[2,'2回に分ける'],[1,'1回で']].map(([v,n])=>`<button type="button" data-look="${v}" class="${v===lk?'on':''}">${n}</button>`).join('');}
  $('gTitle').textContent=G.title;
  const cur=G.steps[gi];
  $('gButtons').hidden=!cur||!!auto;
@@ -180,10 +181,11 @@ function guideChips(a,b){const it=[];
  const hs=it.filter(o=>o.hold),ms=it.filter(o=>!o.hold);let k=0;
  return hs.map(chip).join('')+window.CFOP.chunks(ms.map(o=>o.t)).map(c=>{const part=ms.slice(k,k+c.n);k+=c.n;
   return c.name?`<span class="cgrp"><span class="crow">${part.map(chip).join('')}</span><span class="cname">${c.name}</span></span>`:part.map(chip).join('');}).join('');}
-function lookMode(){try{return localStorage.getItem('cube-look')==='1'?1:2;}catch(_){return 2;}}
-function setLookMode(n){try{localStorage.setItem('cube-look',String(n));}catch(_){}C.setLook(n);}
-C.setLook(lookMode());
-$('gLook').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||busy())return;setLookMode(+b.dataset.look);guideDirty=true;onIdle();});
+// OLL・PLL を別々に「2回に分ける／1回で」（たーやん 12/3「OLL は2回・PLL は1回」のように選べるように）
+function lookMode(kind){try{return localStorage.getItem('cube-look-'+kind)==='1'?1:2;}catch(_){return 2;}}
+function setLookMode(kind,n){try{localStorage.setItem('cube-look-'+kind,String(n));}catch(_){}C.setLook(kind,n);}
+C.setLook('oll',lookMode('oll'));C.setLook('pll',lookMode('pll'));
+$('gLook').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||busy())return;setLookMode($('gLook').dataset.kind,+b.dataset.look);guideDirty=true;onIdle();});
 function toggleGuide(){if(!guideOn&&cross)crossQuit();if(!guideOn&&cf)cfQuit();guideOn=!guideOn;guideDirty=true;if(!guideOn&&auto)stopAuto();save();if(!busy())onIdle();renderGuide();if(!guideOn){arrowGrp.visible=false;markTarget(null);if(!cross&&!cf)faceLabels(null);}}
 function guideOne(){if(busy()||!G||!G.steps[gi])return;const c=G.steps[gi];if(c.hold){alignTo(c.k);return;}doMove(c.model,{dur:200});}
 function guideAll(){if(busy()||!G||!G.steps[gi])return;let end=gi;if(G.steps[end].hold)end++;while(end+1<G.steps.length&&!G.steps[end+1].hold)end++;
@@ -398,7 +400,7 @@ function f2lSvg(e){const col=llState(e),ST=X.stickers,cub={};
 const CASE={ll:{list:()=>LLF().LL,title:'OLL・PLL 一覧',svg:e=>llSvg(e),
   intro:'2ルックで覚える16個。図は上から見た形で、下が手前です。黄色を上・白を下にして、図と同じ向きに持って手順を回します。「練習」でキューブがその形になります（上の向きは毎回変わります）。'},
  ll1:{list:()=>window.LL1.LIST,title:'OLL・PLL 一覧',svg:e=>llSvg(e),
-  intro:'1回でやる78個（OLL 57個・PLL 21個）。OLL は上の辺の黄色の形（十字・L字・横一列・点）で分けていて、十字の7個は2ルックと同じ名前、ほかの番号はこのアプリの並びです（攻略サイトの番号とは違います）。図は上から見た形で、下が手前です。「練習」でキューブがその形になり、ガイドが「1回で」に切り替わって案内します。'},
+  intro:'1回でやる78個（OLL 57個・PLL 21個）。OLL は上の辺の黄色の形（十字・L字・横一列・点）で分けていて、十字の7個は2ルックと同じ名前、ほかの番号はこのアプリの並びです（攻略サイトの番号とは違います）。図は上から見た形で、下が手前です。「練習」でキューブがその形になり、ガイドのその段（OLL か PLL）が「1回で」に切り替わって案内します。'},
  f2l:{list:()=>LLF().F2L_LIST,title:'F2L 一覧',svg:e=>f2lSvg(e),
   intro:'右手前のスロットに入れる41通り。並びはこのアプリの分け方で、攻略サイトの番号とは違います。図は右手前の斜め上から見た形で、色が付いているのが入れる組（白・緑・オレンジの角と、緑・オレンジの辺）です。左手前に入れるときは、左右を反転した手順（R を L に、回す向きを逆に）になります。「練習」でキューブがその形になります（上の向きは毎回変わります）。'}};
 function openList(kind){const K=CASE[kind];let g='';
@@ -420,7 +422,7 @@ function casePractice(kase){if(busy())return;closeSheet();if(guideOn)toggleGuide
 function ll1Practice(i){if(busy())return;closeSheet();if(cross)crossQuit();if(cf)cfQuit();
  const e=window.LL1.LIST[i],AU=['','U','U2',"U'"][Math.floor(Math.random()*4)];
  let s=C.applyAll(C.solved(),C.invSeq(e.names));if(AU)s=C.apply(s,AU);
- state=s;layout();startFresh('ll1');scrambled=true;setLookMode(1);guideOn=true;guideDirty=true;renderLog();save();onIdle();renderGuide();}
+ state=s;layout();startFresh('ll1');scrambled=true;setLookMode(e.kind,1);guideOn=true;guideDirty=true;renderLog();save();onIdle();renderGuide();}
 function cfQuit(){cf=null;faceLabels(null);$('cfop').hidden=true;$('nCfop').classList.remove('on');document.querySelector('.strip').hidden=false;arrowGrp.visible=false;startFresh('full');renderLog();save();}
 function cfRestart(){if(busy()||!cf)return;cf.auto=false;state=cf.base.slice();layout();log=[];redo=[];renderLog();cf.ydone=new Set();cfSync();renderCF();cfArrow();}
 // 回した手の記録を最初から照らし合わせて、いまの位置を決める（y の札は飛ばして数える。180度はスワイプ2回で1手）
