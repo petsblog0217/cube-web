@@ -150,24 +150,34 @@ function renderGuide(){const box=$('guide');box.hidden=!guideOn;$('nGuide').clas
  if(!G)return; // 計算し直すのは onIdle（回し終わって止まったとき）だけ
  if(isSolved(state)&&!scrambled&&!log.length){$('gStep').textContent='ガイド';$('gTitle').textContent='シャッフルして始めます';
   $('gText').textContent='シャッフル（または練習）で崩すと、動画の7ステップに沿って、次に回す手を矢印で出します。黄色を上にして持つ解き方です。';
-  $('gSeg').textContent='';$('gChips').innerHTML='';$('gHold').innerHTML='';$('gButtons').hidden=true;return;}
+  $('gSeg').textContent='';$('gChips').innerHTML='';$('gHold').innerHTML='';$('gButtons').hidden=true;faceLabels(null);return;}
  $('gStep').textContent=G.step>=8?'完成':`ステップ${G.step}/7`;$('gTitle').textContent=G.title;
  const cur=G.steps[gi];
  $('gButtons').hidden=!cur||!!auto;
- if(!cur){$('gText').textContent=G.text;$('gSeg').textContent='';$('gChips').innerHTML='';$('gHold').innerHTML='';return;}
- $('gText').textContent=cur.hold?cur.say:(cur.say||G.text);
+ if(!cur){$('gText').textContent=G.text;$('gSeg').textContent='';$('gChips').innerHTML='';$('gHold').innerHTML='';faceLabels(null);return;}
+ // 持ち替え：CFOP と同じく「y：◯を手前に」。今の持ち方から数えたときは、前の段からの言い方（右の面を手前に…）を外す
+ $('gText').textContent=cur.hold?`持ち替え${cur.y?' '+cur.y:''}：${C.NAMEJ[colorOfNormal(G.frames[cur.k].f)]}を手前に（黄は上のまま）。`+(cur.fromView&&/持ち替え/.test(cur.say)?'':cur.say):(cur.say||G.text);
  const vk=viewK();const ok=cur.k==null?vk>=0:vk===cur.k;
- $('gHold').innerHTML=holdHtml(cur.k,ok)+(!ok&&!cur.hold?'<span class="holdnote">今の向きのままなら、言葉より矢印のとおりに回してください</span>':'');
+ $('gHold').innerHTML=holdHtml(cur.k,ok)+(!ok&&!cur.hold?'<span class="holdnote">今の向きのままなら、記号より矢印のとおりに回してください</span>':'');
  const al=$('gAlign');if(al)al.onclick=()=>alignTo(cur.k==null?0:cur.k);
  // 今の段（持ち替えなら、その次の段まで）を並べる
  const segOf=i=>{let a=i,b=i;const c=G.steps[i];while(a>0&&!G.steps[a-1].hold&&G.steps[a-1].label===c.label&&G.steps[a-1].k===c.k)a--;while(b<G.steps.length-1&&!G.steps[b+1].hold&&G.steps[b+1].label===c.label&&G.steps[b+1].k===c.k)b++;return [a,b];};
  let a,b;if(cur.hold){a=gi;b=G.steps[gi+1]?segOf(gi+1)[1]:gi;}else[a,b]=segOf(gi);
  const lab=cur.hold?(G.steps[gi+1]?G.steps[gi+1].label:''):cur.label;
- $('gSeg').textContent=(cur.hold?'向きを合わせたら：':'')+lab;
- $('gChips').innerHTML=G.steps.slice(a,b+1).map((s,j)=>{const i=a+j;const cls=i<gi?' done':i===gi?' now':'';
-  return s.hold?`<span class="chip${cls}">持ち替え</span>`:`<span class="chip${cls}">${s.word.replace(/（2回のうち(\d)回目）/,'（$1/2）')}<small>${s.frameMove}</small></span>`;}).join('');
+ $('gSeg').textContent=(cur.hold?'向きを合わせたら：':'')+lab+(!cur.hold&&cur.parts>1&&cur.part===1?'（あと1回）':'');
+ faceLabels(cur.k!=null?cur.k:(vk>=0?vk:null));
+ $('gChips').innerHTML=guideChips(a,b);
  $('gOne').textContent=cur.hold?'この向きにする':'お手本で1手';}
-function toggleGuide(){if(!guideOn&&cross)crossQuit();if(!guideOn&&cf)cfQuit();guideOn=!guideOn;guideDirty=true;save();if(!busy())onIdle();renderGuide();if(!guideOn){arrowGrp.visible=false;markTarget(null);}}
+function guideChips(a,b){const it=[];
+ for(let i=a;i<=b;i++){const s=G.steps[i];
+  if(s.hold){it.push({hold:true,i0:i,i1:i,t:'持ち替え'+(s.y?' '+s.y:'')});continue;}
+  if(s.parts>1&&s.part===1&&it.length&&!it[it.length-1].hold&&it[it.length-1].i0===i-1)continue;
+  it.push({i0:i,i1:s.parts>1&&s.part===0?i+1:i,t:s.parts>1?s.full:s.frameMove});}
+ const chip=o=>{const cls=o.i1<gi?' done':o.i0<=gi&&gi<=o.i1?' now':'';return `<span class="chip${cls}">${o.t}</span>`;};
+ const hs=it.filter(o=>o.hold),ms=it.filter(o=>!o.hold);let k=0;
+ return hs.map(chip).join('')+window.CFOP.chunks(ms.map(o=>o.t)).map(c=>{const part=ms.slice(k,k+c.n);k+=c.n;
+  return c.name?`<span class="cgrp"><span class="crow">${part.map(chip).join('')}</span><span class="cname">${c.name}</span></span>`:part.map(chip).join('');}).join('');}
+function toggleGuide(){if(!guideOn&&cross)crossQuit();if(!guideOn&&cf)cfQuit();guideOn=!guideOn;guideDirty=true;if(!guideOn&&auto)stopAuto();save();if(!busy())onIdle();renderGuide();if(!guideOn){arrowGrp.visible=false;markTarget(null);if(!cross&&!cf)faceLabels(null);}}
 function guideOne(){if(busy()||!G||!G.steps[gi])return;const c=G.steps[gi];if(c.hold){alignTo(c.k);return;}doMove(c.model,{dur:200});}
 function guideAll(){if(busy()||!G||!G.steps[gi])return;let end=gi;if(G.steps[end].hold)end++;while(end+1<G.steps.length&&!G.steps[end+1].hold)end++;
  if(G.steps[gi].hold)alignTo(G.steps[gi].k);
@@ -200,11 +210,11 @@ let demo=null;
 function playDemo(key){const a=ALG[key];if(busy())return;closeSheet();
  const frs=C.frames(state);const vk=viewK();const k=vk<0?0:vk;const fr=frs[k];
  const snap={state:state.slice(),log:log.slice(),redo:redo.slice()};
- const moves=[];a.moves.forEach((m,i)=>{if(m.endsWith('2')){const prev=a.moves.slice(0,i).reverse().find(x=>x[0]===m[0]&&!x.endsWith('2'));const one=prev&&prev.endsWith("'")?m[0]+"'":m[0];moves.push(one,one);}else moves.push(m);});
+ const moves=[],disp=[];a.moves.forEach((m,i)=>{if(m.endsWith('2')){const prev=a.moves.slice(0,i).reverse().find(x=>x[0]===m[0]&&!x.endsWith('2'));const one=prev&&prev.endsWith("'")?m[0]+"'":m[0];moves.push(one,one);disp.push(m+'（1/2）',m+'（2/2）');}else{moves.push(m);disp.push(m);}});const title=ALG_TITLE[key];
  demo={snap,moves,key,k};
- const B=$('banner');B.hidden=false;$('bannerRow').hidden=true;$('bannerT').textContent=a.name;$('bannerW').textContent=vk<0?'黄色が上に見える向きにしてから見ると、言い方と合います':`${C.NAMEJ[colorOfNormal(fr.f)]}が手前の向きで回します`;
- let i=0;const step=()=>{if(i>=moves.length){$('bannerT').textContent=a.name+'　おわり';$('bannerW').textContent='';$('bannerRow').hidden=false;arrowGrp.visible=false;return;}
-  const fm=moves[i];const mm=C.frameMoveToModel(fm,fr);$('bannerT').textContent=`${a.name}　${i+1}/${moves.length}`;$('bannerW').textContent=wordOf(fm);
+ const B=$('banner');B.hidden=false;$('bannerRow').hidden=true;$('bannerT').textContent=title;$('bannerW').textContent=vk<0?'黄色が上に見える向きにしてから見ると、記号と合います':`${C.NAMEJ[colorOfNormal(fr.f)]}が手前の向きで回します`;
+ let i=0;const step=()=>{if(i>=moves.length){$('bannerT').textContent=title+'　おわり';$('bannerW').textContent='';$('bannerRow').hidden=false;arrowGrp.visible=false;return;}
+  const fm=moves[i];const mm=C.frameMoveToModel(fm,fr);$('bannerT').textContent=`${title}　${i+1}/${moves.length}`;$('bannerW').textContent=disp[i];
   showArrow(mm);setTimeout(()=>{arrowGrp.visible=false;enqueueDemo(mm,()=>{i++;setTimeout(step,reduce?0:350);});},reduce?100:650);};
  setTimeout(step,reduce?0:500);}
 function enqueueDemo(m,after){queue.push({m,dur:reduce?60:240,after});if(!anim)next();}
@@ -218,10 +228,10 @@ function openSheet(html){$('sheet').innerHTML=html;$('sheetBg').hidden=false;}
 function closeSheet(){$('sheetBg').hidden=true;$('sheet').innerHTML='';}
 $('sheetBg').addEventListener('click',e=>{if(e.target===$('sheetBg'))closeSheet();});
 const head=t=>`<div class="sh"><h2>${t}</h2><button type="button" class="link" data-close>閉じる</button></div>`;
-function words(ms){return ms.map(m=>`<span class="chip">${wordOf(m)}<small>${m}</small></span>`).join('');}
+const ALG_TITLE={RS:ALG.RS.name,LS:ALG.LS.name,SUNE:ALG.SUNE.name,YC:'ステップ4：黄色の十字',S6:'ステップ6：コーナーの入れ替え',LSUNE:'ステップ7：スーンを左右反対にした手順'};
 function openAlg(){openSheet(head('手順')+`<div class="card"><h3>最初から最後まで通しのお手本</h3><div class="sub">ガイドの7ステップどおりに、持ち替えも見せながら6面そろうまで回します。そろっているときはシャッフルしてから始めます。</div><button type="button" class="p" data-auto>通しで見る</button></div><div class="sub" style="font-size:12px;color:var(--muted)">黄色を上にして持った向きで回します。「見る」で今のキューブでゆっくり回して見せ、最後に元に戻せます。</div>`+
- [['RS','ステップ2・3で使う'],['LS','ステップ2・3で使う'],['YC','ステップ4：黄色の十字'],['SUNE','ステップ5・6・7で使う'],['S6','ステップ6：コーナーの入れ替え'],['LSUNE','ステップ7で使う']]
- .map(([k,use])=>`<div class="card"><h3>${ALG[k].name}</h3><div class="sub">${use}</div><div class="chips">${words(ALG[k].moves)}</div><button type="button" data-demo="${k}">見る</button></div>`).join(''));}
+ [['RS','ステップ2・3で使う'],['LS','ステップ2・3で使う'],['YC',''],['SUNE','ステップ5・6・7で使う'],['S6',''],['LSUNE','']]
+ .map(([k,use])=>`<div class="card"><h3>${ALG_TITLE[k]}</h3>${use?`<div class="sub">${use}</div>`:''}<div class="llm">${llMoves(ALG[k].moves)}</div><button type="button" data-demo="${k}">見る</button></div>`).join(''));}
 function openPractice(){const names=['','白の十字','白のコーナー','真ん中の段','黄色の十字','黄色の面','黄色コーナーの側面','黄色エッジの側面'];
  openSheet(head('練習')+`<div class="sub" style="font-size:12px;color:var(--muted)">選んだステップの手前までそろえた状態から始めます。形は毎回変わります。</div>`+
  `<div class="grid2">${[1,2,3,4,5,6,7].map(n=>`<button type="button" class="wide${n===1?' p':''}" data-practice="${n}">${n===1?'最初から（シャッフル）':'ステップ'+n+'から<br><small>'+names[n]+'</small>'}</button>`).join('')}
@@ -493,7 +503,8 @@ $('drawerBg').addEventListener('click',e=>{if(e.target===$('drawerBg')){closeDra
 $('nCross').onclick=()=>cross?crossQuit():crossNew();
 $('scramble').onclick=scramble;$('undo').onclick=undo;$('redo').onclick=redoMove;
 $('gFull').onclick=startAuto;$('autoStop').onclick=stopAuto;$('autoPause').onclick=()=>{if(!auto)return;auto.paused=!auto.paused;$('autoPause').textContent=auto.paused?'つづける':'一時停止';if(!auto.paused)autoStep();};$('autoSpeed').onclick=()=>{if(!auto)return;auto.fast=!auto.fast;$('autoSpeed').textContent=auto.fast?'ゆっくり':'はやく';};
-$('nGuide').onclick=toggleGuide;$('gClose').onclick=toggleGuide;$('gOne').onclick=guideOne;$('gAll').onclick=guideAll;
+// メニューのガイドは押したら必ず出す（消すのはガイド欄の「閉じる」だけ。出ている扱いで見えないときに押して消えてしまわないように）
+$('nGuide').onclick=()=>{closeSheet();if(guideOn){guideDirty=true;if(!busy())onIdle();renderGuide();$('guide').hidden=false;}else toggleGuide();};$('gClose').onclick=toggleGuide;$('gOne').onclick=guideOne;$('gAll').onclick=guideAll;
 $('nAlg').onclick=openAlg;$('nPractice').onclick=openPractice;$('nTime').onclick=openTime;
 $('demoUndo').onclick=()=>endDemo(false);$('demoKeep').onclick=()=>endDemo(true);
 $('reset-view').onclick=()=>{animateView(baseQ.clone(),{...DEF_VIEW});setTimeout(viewChanged,reduce?0:470);};
