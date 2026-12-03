@@ -57,6 +57,7 @@ h1{font-size:16px;font-weight:800;margin:0;color:var(--muted)}
 .link{border:0;background:none;color:var(--accent);font:inherit;font-size:13px;padding:4px}
 .guide{background:var(--surface);border-radius:18px;padding:10px 12px;display:grid;gap:6px}
 .gh{display:flex;align-items:center;gap:8px}
+.gopen{background:var(--surface);border:0;border-radius:14px;height:36px;font-size:14px;font-weight:700;color:var(--accent);width:100%}
 .step{font-size:12px;font-weight:800;color:var(--accent-ink);background:var(--accent);border-radius:999px;padding:1px 9px;white-space:nowrap}
 .gt{font-weight:800;font-size:15px;flex:1}
 .gx{font-size:13px;color:var(--muted);line-height:1.45}
@@ -148,6 +149,7 @@ td{padding:3px 2px;border-bottom:1px solid var(--line)}
   <span class="hint" id="hint">キューブをスワイプで回す<br>外側をドラッグで視点を変える</span>
  </div>
 <div class="banner" id="banner" hidden><div class="t" id="bannerT"></div><div class="w" id="bannerW"></div><div class="row" id="bannerRow" hidden><button type="button" id="demoUndo">元に戻す</button><button type="button" class="p" id="demoKeep">このまま</button></div></div>
+ <button type="button" class="gopen" id="gOpen" hidden>ガイドを開く</button>
  <section class="guide" id="guide" hidden>
   <div class="gh"><span class="step" id="gStep"></span><span class="gt" id="gTitle"></span><button type="button" class="link" id="gClose">閉じる</button></div>
   <div class="gx" id="gText"></div>

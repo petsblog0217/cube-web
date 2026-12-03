@@ -74,7 +74,7 @@ function next(){const job=queue.shift();if(!job){onIdle();return;}const mi=moveI
   if(k>=1){[...pivot.children].forEach(c=>root.attach(c));root.remove(pivot);state=apply(state,job.m);layout();anim=null;job.after&&job.after();next();}}};}
 const busy=()=>!!(anim||queue.length||demo||auto);
 let cfTick=0;
-function loop(now){if(viewAnim)viewAnim.tick(now);if(anim)anim.tick(now);if(cf&&!(++cfTick%8))cfWatchView();
+function loop(now){if(viewAnim)viewAnim.tick(now);if(anim)anim.tick(now);if(cf&&!(++cfTick%8))cfWatchView();if(!(cfTick%8)||!cf){const o=$('gOpen'),hid=guideOn||!!cross||!!cf;if(o.hidden!==hid)o.hidden=hid;}
  if(arrowGrp.visible){const s=1+0.06*Math.sin(now/180);arrowGrp.scale.set(s,s,1);}
  renderer.render(scene,camera);tickTimer();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
@@ -504,7 +504,7 @@ $('nCross').onclick=()=>cross?crossQuit():crossNew();
 $('scramble').onclick=scramble;$('undo').onclick=undo;$('redo').onclick=redoMove;
 $('gFull').onclick=startAuto;$('autoStop').onclick=stopAuto;$('autoPause').onclick=()=>{if(!auto)return;auto.paused=!auto.paused;$('autoPause').textContent=auto.paused?'つづける':'一時停止';if(!auto.paused)autoStep();};$('autoSpeed').onclick=()=>{if(!auto)return;auto.fast=!auto.fast;$('autoSpeed').textContent=auto.fast?'ゆっくり':'はやく';};
 // メニューのガイドは押したら必ず出す（消すのはガイド欄の「閉じる」だけ。出ている扱いで見えないときに押して消えてしまわないように）
-$('nGuide').onclick=()=>{closeSheet();if(guideOn){guideDirty=true;if(!busy())onIdle();renderGuide();$('guide').hidden=false;}else toggleGuide();};$('gClose').onclick=toggleGuide;$('gOne').onclick=guideOne;$('gAll').onclick=guideAll;
+$('nGuide').onclick=()=>{closeSheet();if(guideOn){guideDirty=true;if(!busy())onIdle();renderGuide();$('guide').hidden=false;}else toggleGuide();};$('gClose').onclick=toggleGuide;$('gOpen').onclick=()=>{if(!guideOn)toggleGuide();};$('gOne').onclick=guideOne;$('gAll').onclick=guideAll;
 $('nAlg').onclick=openAlg;$('nPractice').onclick=openPractice;$('nTime').onclick=openTime;
 $('demoUndo').onclick=()=>endDemo(false);$('demoKeep').onclick=()=>endDemo(true);
 $('reset-view').onclick=()=>{animateView(baseQ.clone(),{...DEF_VIEW});setTimeout(viewChanged,reduce?0:470);};
