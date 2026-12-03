@@ -1,4 +1,4 @@
-// キューブの計算と、解き方ガイド（簡易LBL・黄色を上に持つ7ステップ）の判断。
+// キューブの計算と、解き方ガイド（白の十字 → F2L → OLL → PLL の4ステップ・黄色を上に持つ）の判断。
 // 画面には触らない。Node からも読み込める（tests/ で全自動の確かめに使う）。
 (function(G){
 'use strict';
@@ -51,49 +51,16 @@ function centerColor(s,n){return colorAt(s,n,n);}
 function pieceSolved(s,p){return piece(s,p).every(t=>t.c===centerColor(s,t.n));}
 const SIDES=[[0,0,1],[1,0,0],[0,0,-1],[-1,0,0]];
 const BOTTOM_EDGES=SIDES.map(d=>[d[0],-1,d[2]]);
-const BOTTOM_CORNERS=[[1,-1,1],[1,-1,-1],[-1,-1,-1],[-1,-1,1]];
-const MID_EDGES=[[1,0,1],[1,0,-1],[-1,0,-1],[-1,0,1]];
-const TOP_EDGES=SIDES.map(d=>[d[0],1,d[2]]);
-const TOP_CORNERS=[[1,1,1],[1,1,-1],[-1,1,-1],[-1,1,1]];
 const countSolved=(s,ps)=>ps.filter(p=>pieceSolved(s,p)).length;
 const crossDone=s=>countSolved(s,BOTTOM_EDGES)===4;
-const firstLayerDone=s=>crossDone(s)&&countSolved(s,BOTTOM_CORNERS)===4;
-const f2lDone=s=>firstLayerDone(s)&&countSolved(s,MID_EDGES)===4;
-const yellowEdgesUp=s=>TOP_EDGES.map(p=>colorAt(s,p,[0,1,0])==='Y');
-function yellowCrossRank(s){const up=yellowEdgesUp(s);const n=up.filter(Boolean).length;
- if(n===4)return 3;if(n===2){const opp=(up[0]&&up[2])||(up[1]&&up[3]);return opp?1:2;}return 0;}
-const yellowCornersUp=s=>TOP_CORNERS.filter(p=>colorAt(s,p,[0,1,0])==='Y').length;
-const yellowFaceDone=s=>yellowCrossRank(s)===3&&yellowCornersUp(s)===4;
-// 側面で上の段のコーナー2つが同じ色（ヘッドライト）
-function headlights(s,d){const r=cross([0,1,0],d);const a=colorAt(s,[d[0]+r[0],1,d[2]+r[2]],d),b=colorAt(s,[d[0]-r[0],1,d[2]-r[2]],d);return a===b;}
-const cornersPermuted=s=>SIDES.every(d=>headlights(s,d));
-function sideFaceSolved(s,d){const c=centerColor(s,d);return s.filter(t=>eq(t.n,d)).every(t=>t.c===c);}
-
-// ---- 手順（持ち方の座標での手）
-const ALG={
- RS:{name:'右回りの逆セクシー',moves:["U","R","U'","R'"]},
- LS:{name:'左回りの逆セクシー',moves:["U'","L'","U","L"]},
- YC:{name:'',moves:["F","U","R","U'","R'","F'"]},
- SUNE:{name:'スーン',moves:["R","U","R'","U","R","U2","R'"]},
- LSUNE:{name:'',moves:["L'","U'","L","U'","L'","U2","L"]},
- S6:{name:'',moves:["L'","U","R","U'","R'","L","R","U","R'","R","U","R'","U","R","U2","R'"]},
-};
-// 動画の言い方（黄色を上・手前を見て）
-function wordOf(m){const [b,q]=parse(m);
- const W={U:['上を左','上を右','上を180度'],D:['下を右','下を左','下を180度'],R:['右を上','右を下','右を180度'],L:['左を下','左を上','左を180度'],
-  F:['手前を右','手前を左','手前を180度'],B:['奥を左','奥を右','奥を180度'],M:['真ん中の縦を下','真ん中の縦を上','真ん中の縦を180度'],E:['真ん中の横を右','真ん中の横を左','真ん中の横を180度'],S:['真ん中の前後を右','真ん中の前後を左','真ん中の前後を180度']};
- const w=W[b];if(!w)return m;return q===2?w[2]:q===1?w[0]:w[1];}
-const short=m=>{const w=wordOf(m);return w.replace(/^(上|下|右|左|手前|奥)を/,'');};
 
 // 持ち方を試す順番。guide() が「今見ている向き」を先頭にする
 let ORDER=[0,1,2,3];
-const preU=u=>[[],["U"],["U2"],["U'"]][u];
-function rotY(p,k){let v=p;for(let i=0;i<k;i++)v=rot(v,1,1);return v;}
-function ySt(s,k){for(let i=0;i<k;i++)s=apply(s,'y');return s;}
 
 // 白の十字の作り方：'one'＝1本ずつ（できた所は崩さない）／'all'＝4本まとめて最短。画面の切り替えで変える
 let CROSS_MODE='one';const setCrossMode=m=>{CROSS_MODE=m==='all'?'all':'one';};
 const xc=()=>G.CrossCore||(typeof require==='function'?(require('./cross.js'),globalThis.CrossCore):null);
+const cfo=()=>{xc();return G.CFOP||(typeof require==='function'?(require('./cfop.js'),globalThis.CFOP):null);};
 const toCol=s=>xc().stickers.map(st=>s.find(t=>t.p.join()===st.c.join()&&t.n.join()===st.n.join()).c);
 // 1つの段（持ち方 k, 手の並び, 名前）
 const seg=(k,moves,label,say,holdSay)=>({k:k==null?null:((k%4)+4)%4,moves,label,say,holdSay});
@@ -103,7 +70,7 @@ const NJ=c=>NAMEJ[c];
 const stuck=n=>({step:n,stuck:true,title:'手順が見つかりません',text:'この形はガイドで判断できませんでした。アンドゥで戻すか、シャッフルし直してください。',segs:[]});
 // ---- ステップの判断。s0 は「持ち方0」で見た状態。返すのは {step,title,text,segs}
 function plan(s0){
- if(isSolved(s0))return {step:8,title:'完成',text:'6面そろっています。',segs:[]};
+ if(isSolved(s0))return {step:5,title:'完成',text:'6面そろっています。',segs:[]};
  // ステップ1：白の十字（白を下にしたまま直接作る。1本ずつ／まとめて最短。計算は cross.js）
  if(!crossDone(s0)){
   const X=xc();const col=toCol(s0);const k=ORDER[0];
@@ -115,102 +82,23 @@ function plan(s0){
   return {step:1,title:`白の十字（1本ずつ ${done}/4）`,text:`光っている白エッジ（白・${c}）を、白が下を向くように${c}のセンターの下へ入れます。入っている白エッジは崩しません。`,
    segs:[seg(k,nm(r.path),`白・${c}を入れる`)],target:X.stickers[si].c.slice()};
  }
- // ステップ2：白のコーナー（動画の順：上の段の白コーナーを選ぶ → その2色のセンターが見えるように持つ → 上を回して2色の間の上へ → 白の向きで右回り／左回り）
- if(!firstLayerDone(s0)){
-  const vk=ORDER[0];let best=null;
-  for(const p of TOP_CORNERS){const pc=piece(s0,p);if(!pc.some(t=>t.c==='W'))continue;
-   const cols=pc.map(t=>t.c).filter(c=>c!=='W');
-   let H=-1;for(let k=0;k<4;k++){const s=ySt(s0,k);if(cols.includes(centerColor(s,[0,0,1]))&&cols.includes(centerColor(s,[1,0,0]))&&centerColor(s,[0,0,1])!==centerColor(s,[1,0,0]))H=k;}
-   if(H<0)continue;
-   let U=-1;for(let u=0;u<4;u++){const s=ySt(applyAll(s0,preU(u)),H);const q=piece(s,[1,1,1]);if(q.some(t=>t.c==='W')&&q.every(t=>t.c==='W'||cols.includes(t.c))){U=u;break;}}
-   const d=(H-vk+4)%4;const cost=(d?10+(d===2?1:0):0)+(U?1:0);
-   if(!best||cost<best.cost)best={p,cols,H,U,cost};}
-  if(best){const {H,U}=best;const s=ySt(applyAll(s0,preU(U)),H);
-   const fc=centerColor(s,[0,0,1]),rc=centerColor(s,[1,0,0]);
-   const wd=['F','R','U'].find(f=>colorAt(s,[1,1,1],FACE_N[f])==='W');
-   const name=`白コーナー（白・${NJ(fc)}・${NJ(rc)}）`;
-   const segs=[];
-   const holdSay=`${name}を選びました。${NJ(fc)}と${NJ(rc)}のセンターが見えるように持ちます（${NJ(fc)}が手前、${NJ(rc)}が右）。`;
-   if(U)segs.push(seg(H,preU(U),'U で白コーナーを2色の間の上へ',`U を回して、${name}を手前の右上（${NJ(fc)}と${NJ(rc)}の間の上）に持ってきます。`,holdSay));
-   if(wd==='F')segs.push(seg(H,ALG.RS.moves,ALG.RS.name,'白が手前を向いていて、白コーナーは右側にあります。右回りの逆セクシーで入ります。',holdSay));
-   else if(wd==='R')segs.push(seg(H+1,ALG.LS.moves,ALG.LS.name,'白コーナーが左側に来ました。左回りの逆セクシーで入ります。',`白が右の面を向いています。白が手前を向くように、右の面（${NJ(rc)}）を手前に持ち替えます。`));
-   else {let mv=[];for(let i=0;i<3;i++)mv=mv.concat(ALG.RS.moves);segs.push(seg(H,mv,'右回りの逆セクシー（3回）','白が上を向いています。右回りの逆セクシーを3回続けて回します。',holdSay));}
-   return {step:2,title:'白のコーナー',text:segs[0].say,segs,target:best.p};}
-  // 上の段に白コーナーがない：下の段の間違った白コーナーを右手前の下にして持ち、右回りの逆セクシーで上へ出す
-  for(const k of ORDER){const s=ySt(s0,k);if(!pieceSolved(s,[1,-1,1])&&piece(s,[1,-1,1]).some(t=>t.c==='W')){
-   const tp=rotY(([1,-1,1]),k);
-   return {step:2,title:'白のコーナー（下の段から出す）',text:'上の段に白コーナーがありません。',segs:[seg(k,ALG.RS.moves,ALG.RS.name,'右回りの逆セクシーで、白コーナーを上の段へ出します。','下の段で間違って入っている白コーナーを、右手前の下にして持ちます。')],target:tp};}}
-  return stuck(2);
+ // ステップ2〜4：F2L → OLL → PLL（定番の手順。計算は cfop.js）
+ const F=cfo();const r=F.nextStep(toCol(s0),ORDER[0]);
+ if(!r)return stuck(4);
+ const k=r.hold;
+ if(r.kind==='f2l'){
+  const A=NJ(r.colA),B=NJ(r.colB),side=r.mir?'左手前':'右手前';
+  const nm=r.caseName?r.caseName+(r.mir?'（左右反対）':''):(r.ext?'取り出してから入れる':'組を入れる');
+  let text=`白・${A}・${B}の組（光っている角と、${A}・${B}の辺）を、${side}のスロットに入れます。`;
+  if(r.caseName)text+=`F2L 一覧の「${r.caseName}」${r.mir?'を左右反対にした形':'の形'}です。`;
+  else if(r.ext)text+='組がほかのスロットに入り込んでいるので、先に上の段へ取り出してから入れます。';
+  return {step:2,title:`F2L ${r.n}つ目（${A}・${B}）`,text,segs:r.segs.map(x=>seg(k,x.names,nm)),target:r.corner};
  }
- // ステップ3：真ん中の段（動画の順：黄色を含まないエッジを選ぶ → 上を回して側面の色をセンターに合わせる → その面を手前に → 上の色が右なら右下、左なら左下）
- if(!f2lDone(s0)){
-  const vk=ORDER[0];let best=null;
-  for(const p of TOP_EDGES){const side=colorAt(s0,p,[p[0],0,p[2]]),top=colorAt(s0,p,[0,1,0]);if(side==='Y'||top==='Y')continue;
-   let K=-1;for(let k=0;k<4;k++)if(centerColor(ySt(s0,k),[0,0,1])===side)K=k;
-   let U=-1;for(let u=0;u<4;u++){const s=ySt(applyAll(s0,preU(u)),K);if(colorAt(s,[0,1,1],[0,0,1])===side&&colorAt(s,[0,1,1],[0,1,0])===top){U=u;break;}}
-   const d=(K-vk+4)%4;const cost=(d?10+(d===2?1:0):0)+(U?1:0);
-   if(!best||cost<best.cost)best={p,side,top,K,U,cost};}
-  if(best){const {K,U,side,top}=best;const s=ySt(applyAll(s0,preU(U)),K);
-   const right=top===centerColor(s,[1,0,0]);const name=`エッジ（${NJ(side)}・${NJ(top)}）`;
-   const segs=[];
-   if(U)segs.push(seg(null,preU(U),'U で側面の色をセンターに合わせる',`黄色を含まない${name}を選びました。U を回して、側面の${NJ(side)}を${NJ(side)}のセンターの上にそろえます。`));
-   const holdSay=`${NJ(side)}の面を手前にして持ちます。`;
-   if(right){segs.push(seg(K,ALG.RS.moves,ALG.RS.name,`上の色（${NJ(top)}）が右のセンターと同じなので、右下に入れます。まず右回りの逆セクシー。`,holdSay));
-    segs.push(seg(K+1,ALG.LS.moves,ALG.LS.name,'白コーナーが左側に来たので、左回りの逆セクシー。白コーナーとエッジが一緒に入ります。',`白コーナーが上に出ました。白が手前を向くように、右の面（${NJ(centerColor(s,[1,0,0]))}）を手前に持ち替えます。`));}
-   else{segs.push(seg(K,ALG.LS.moves,ALG.LS.name,`上の色（${NJ(top)}）が左のセンターと同じなので、左下に入れます。まず左回りの逆セクシー。`,holdSay));
-    segs.push(seg(K-1,ALG.RS.moves,ALG.RS.name,'白コーナーが右側に来たので、右回りの逆セクシー。白コーナーとエッジが一緒に入ります。',`白コーナーが上に出ました。白が手前を向くように、左の面（${NJ(centerColor(s,[-1,0,0]))}）を手前に持ち替えます。`));}
-   return {step:3,title:'真ん中の段',text:segs[0].say,segs,target:best.p};}
-  for(const k of ORDER){const s=ySt(s0,k);if(!pieceSolved(s,[1,0,1])){
-   const fc=centerColor(s,[0,0,1]);
-   return {step:3,title:'真ん中の段（間違って入ったエッジを出す）',text:'上の段に黄色を含まないエッジがありません。',target:rotY([1,0,1],k),
-    segs:[seg(k,ALG.RS.moves,ALG.RS.name,'右下に入れるときと同じ手順で、間違って入ったエッジを上に出します。まず右回りの逆セクシー。','間違って入ったエッジを右手前にして持ちます。'),
-     seg(k+1,ALG.LS.moves,ALG.LS.name,'左回りの逆セクシー。エッジが上の段に出ます。','白が手前を向くように、右の面を手前に持ち替えます。')]};}}
-  return stuck(3);
- }
- // ステップ4：黄色の十字
- if(yellowCrossRank(s0)<3){
-  const r0=yellowCrossRank(s0);
-  const names=['黄色エッジが1つもない','黄色エッジが一直線','黄色エッジが直角'];
-  const hold=['どの向きからでも回します。','一直線を横向きにして持ちます。','直角が右手の親指と人差し指を開いた向き（奥と左）になるように持ちます。'];
-  // 動画の持ち方を先に選ぶ（一直線＝左右、直角＝奥と左）
-  const fit=k=>{const up=yellowEdgesUp(ySt(s0,k));return r0===1?(up[1]&&up[3]):r0===2?(up[2]&&up[3]):true;};
-  const order=ORDER.slice().sort((a,b)=>fit(b)-fit(a));
-  for(const k of order){const s=applyAll(ySt(s0,k),ALG.YC.moves);if(yellowCrossRank(s)>r0)
-   return {step:4,title:'黄色の十字',text:`${names[r0]}パターン。${hold[r0]}`,segs:[seg(k,ALG.YC.moves,'黄色の十字')]};}
-  return stuck(4);
- }
- // ステップ5：黄色の面（スーン）
- if(!yellowFaceDone(s0)){
-  const n=yellowCornersUp(s0);
-  for(const k of ORDER){const s=ySt(s0,k);const ok=n===1?colorAt(s,[-1,1,1],[0,1,0])==='Y':colorAt(s,[-1,1,1],[0,0,1])==='Y';
-   if(ok){const text=n===1?'黄色コーナーが1個。そろっている1個を左手前にして持ち、スーンを回します。':
-     `黄色コーナーが${n}個。手前の面の左上に黄色が見える向きで持ち、スーンを回します。`;
-    return {step:5,title:'黄色の面',text,segs:[seg(k,ALG.SUNE.moves,ALG.SUNE.name)]};}}
-  return stuck(5);
- }
- // ステップ6：黄色コーナーの側面
- if(!cornersPermuted(s0)){
-  let k0=ORDER[0],has=false;for(const k of ORDER){if(headlights(ySt(s0,k),[-1,0,0])){k0=k;has=true;break;}}
-  const text=has?'側面でコーナーの色が2つそろっている所があります。そこを左側にして持ち、下の手順のあとスーンを回します。'
-   :'側面でコーナーの色が2つそろっている所がありません。どの向きからでも、下の手順のあとスーンを回します。';
-  return {step:6,title:'黄色コーナーの側面',text,segs:[seg(k0,["L'","U","R","U'","R'","L","R","U","R'"],'コーナーの入れ替え'),seg(k0,ALG.SUNE.moves,ALG.SUNE.name)]};
- }
- // ステップ7：黄色エッジの側面
- {
-  // 上を回してコーナーをセンターに合わせる
-  let ua=0;for(let u=0;u<4;u++){const s=applyAll(s0,preU(u));if(SIDES.every(d=>{const c=centerColor(s,d);const r=cross([0,1,0],d);return colorAt(s,[d[0]+r[0],1,d[2]+r[2]],d)===c;})){ua=u;break;}}
-  const s1=applyAll(s0,preU(ua));
-  if(isSolved(s1))return {step:7,title:'最後の仕上げ',text:'U を回すと6面そろいます。',segs:[seg(ORDER[0],preU(ua),'U でそろえる')]};
-  let kb=-1;for(const k of ORDER){if(sideFaceSolved(ySt(s1,k),[0,0,-1])){kb=k;break;}}
-  const k=kb<0?ORDER[0]:kb;
-  const segs=[];if(ua)segs.push(seg(null,preU(ua),'U でそろえる','U を回して、コーナーの色をセンターに合わせます。'+(kb<0?'':'3つ目の面がそろいます。')));
-  const back=NJ(centerColor(ySt(s1,k),[0,0,-1])),rightC=NJ(centerColor(ySt(s1,k),[1,0,0]));
-  segs.push(seg(k,ALG.SUNE.moves,ALG.SUNE.name,'スーンを回します。',kb<0?'3つ目の面がどこにもそろっていません。どの向きからでもよいので、黄を上にして持ちます。':`3つ目の面（${back}）を奥にして持ちます。`),
-   seg(k+1,ALG.LSUNE.moves,'スーンを左右反対にした手順','スーンの R を L に、向きを全部反対にした手順を回します。',`右の面（${rightC}）を手前に持ち替えます。`));
-  const text=kb<0?'3つ目の面がどこにもそろっていません。どの向きからでも、スーンのあと y で持ち替えて、スーンを左右反対にした手順を回します。'
-   :'3つ目の面がそろっています。その面を奥にして持ち、スーンのあと y で持ち替えて、スーンを左右反対にした手順を回します。';
-  return {step:7,title:'黄色エッジの側面',text,segs};
- }
+ if(r.kind==='auf')return {step:4,title:'最後の仕上げ',text:'U を回すと6面そろいます。',segs:r.segs.map(x=>seg(k,x.names,'U でそろえる'))};
+ const KIND={oll1:[3,'OLL 1（黄色の十字）'],oll2:[3,'OLL 2（黄色の面）'],pll1:[4,'PLL 1（角）'],pll2:[4,'PLL 2（辺）']}[r.kind];
+ const hint=n=>{const e=F.LL.find(x=>x.name===n&&x.group===KIND[1]);return e&&e.hint?`見分け方：${e.hint}。`:'';};
+ const text=r.algs.map(n=>`「${n}」の形。${hint(n)}`).join(' ')+(r.segs.some(x=>x.auf)?'先に U で向きを合わせてから回します。':'');
+ return {step:KIND[0],title:`${KIND[1]}：${r.algs.join('＋')}`,text,segs:r.segs.map(x=>seg(k,x.names,x.auf?'U で向きを合わせる':x.name))};
 }
 // 画面のキューブの状態 → ガイド（画面のキューブの手に直したもの付き）
 function guide(state,prefK){
@@ -234,13 +122,13 @@ function guide(state,prefK){
 }
 // ガイドどおりに全部回す（練習問題づくり・確かめ用）
 function autoSolve(state,untilStep,limit){limit=limit||600;const out=[];let s=state;
- for(let i=0;i<200;i++){const g=guide(s);if(g.step>=untilStep||g.step===8)return {state:s,moves:out,ok:true};
+ for(let i=0;i<200;i++){const g=guide(s);if(g.step>=untilStep||g.step===5)return {state:s,moves:out,ok:true};
   if(!g.steps.length)return {state:s,moves:out,ok:false,why:'手がない step'+g.step};
   for(const st of g.steps){if(st.hold)continue;s=apply(s,st.model);out.push(st.model);}if(out.length>limit)return {state:s,moves:out,ok:false,why:'手数超過 step'+g.step};}
  return {state:s,moves:out,ok:false,why:'回数超過'};}
 function scrambleSeq(rand,n){rand=rand||Math.random;n=n||22;const faces=['U','D','R','L','F','B'];const axis={U:1,D:1,R:0,L:0,F:2,B:2};let prev=null,seq=[];
  while(seq.length<n){const f=faces[Math.floor(rand()*6)];if(prev&&axis[f]===axis[prev])continue;seq.push(f+['',"'",'2'][Math.floor(rand()*3)]);prev=f;}return seq;}
 
-const API={setCrossMode,_t:{crossDone,firstLayerDone,f2lDone,pieceSolved,countSolved,centerColor},COLORS,NAMEJ,solved,DEF,rot,parse,moveInfo,inLayer,apply,applyAll,inv,invSeq,isSolved,NAME,ALG,wordOf,short,guide,plan,frames,toFrame,frameMoveToModel,autoSolve,scrambleSeq,FACE_N};
+const API={setCrossMode,_t:{crossDone,pieceSolved,countSolved,centerColor},COLORS,NAMEJ,solved,DEF,rot,parse,moveInfo,inLayer,apply,applyAll,inv,invSeq,isSolved,NAME,guide,plan,frames,toFrame,frameMoveToModel,autoSolve,scrambleSeq,FACE_N};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;else G.Cube=API;
 })(typeof window!=='undefined'?window:globalThis);

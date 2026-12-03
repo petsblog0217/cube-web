@@ -41,11 +41,6 @@ h1{font-size:16px;font-weight:800;margin:0;color:var(--muted)}
 .round:disabled{opacity:.35}
 .hint{position:absolute;left:14px;bottom:10px;font-size:11px;color:var(--muted);pointer-events:none;line-height:1.4}
 .toast{position:absolute;left:50%;top:58px;transform:translateX(-50%);background:var(--ok);color:#fff;font-weight:900;font-size:20px;padding:8px 20px;border-radius:999px;white-space:nowrap}
-.banner{background:var(--ink);color:var(--surface);border-radius:16px;padding:8px 14px;display:grid;gap:4px}
-.banner .t{font-size:13px;opacity:.8}.banner .w{font-size:22px;font-weight:900}
-.banner .row{display:flex;gap:8px}
-.banner button{flex:1;height:40px;border-radius:12px;border:0;font:inherit;font-weight:800;font-size:14px;background:var(--surface);color:var(--ink)}
-.banner button.p{background:var(--accent);color:var(--accent-ink)}
 .strip{display:flex;align-items:center;gap:6px;height:30px}
 .log{flex:1;display:flex;gap:4px;overflow-x:auto;list-style:none;margin:0;padding:0;scrollbar-width:none}
 .log::-webkit-scrollbar{display:none}
@@ -151,7 +146,6 @@ td{padding:3px 2px;border-bottom:1px solid var(--line)}
   <div class="toast" id="toast" hidden></div>
   <span class="hint" id="hint">キューブをスワイプで回す<br>外側をドラッグで視点を変える</span>
  </div>
-<div class="banner" id="banner" hidden><div class="t" id="bannerT"></div><div class="w" id="bannerW"></div><div class="row" id="bannerRow" hidden><button type="button" id="demoUndo">元に戻す</button><button type="button" class="p" id="demoKeep">このまま</button></div></div>
  <button type="button" class="gopen" id="gOpen" hidden>ガイドを開く</button>
  <section class="guide" id="guide" hidden>
   <div class="gh"><span class="step" id="gStep"></span><span class="gt" id="gTitle"></span><button type="button" class="link" id="gClose">閉じる</button></div>
@@ -194,7 +188,6 @@ td{padding:3px 2px;border-bottom:1px solid var(--line)}
   <button type="button" id="nCfop">CFOP のお手本</button>
   <button type="button" id="nF2L">F2L 一覧</button>
   <button type="button" id="nLL">OLL・PLL 一覧</button>
-  <button type="button" id="nAlg">手順</button>
   <button type="button" id="nPractice">練習</button>
   <button type="button" id="nTime">タイム</button>
  </nav>

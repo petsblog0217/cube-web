@@ -180,7 +180,7 @@
       for (var a = 0; a < 4; a++) for (var k = 0; k < algs.length; k++) {
         var mv = simplify(pre.concat(AUF_[a], algs[k]));
         if (best && mv.length >= best.moves.length) continue;
-        if (ok(runH(s, AUF_[a].concat(algs[k])))) best = { moves: mv, ext: pre.length > 0 };
+        if (ok(runH(s, AUF_[a].concat(algs[k])))) best = { moves: mv, ext: pre.length > 0, ai: k };
       }
     }
     finish(st, []);
@@ -203,7 +203,7 @@
       [i, (i + 1) % 4].forEach(function (h) {
         var r = pairBy(st, i, h, done); if (!r) return;
         var cost = r.moves.length + rot1(hold, h) * 1.5;
-        if (!cand || cost < cand.cost) cand = { slot: i, hold: h, moves: r.moves, ext: r.ext, cost: cost };
+        if (!cand || cost < cand.cost) cand = { slot: i, hold: h, moves: r.moves, ext: r.ext, ai: r.ai, mir: h !== i, cost: cost };
       });
     });
     return cand;
@@ -334,19 +334,19 @@
     if (goal(col)) return null;
     var best = null;
     var AU = [[], [U_['U']], [U_['U2']], [U_["U'"]]];
-    function go(c, seq, n, algs) {
+    function go(c, seq, n, algs, parts) {
       if (n > 0 && goal(c)) {
-        if (!best || algs.length < best.algs.length || (algs.length === best.algs.length && seq.length < best.seq.length)) best = { seq: seq.slice(), algs: algs.slice() };
+        if (!best || algs.length < best.algs.length || (algs.length === best.algs.length && seq.length < best.seq.length)) best = { seq: seq.slice(), algs: algs.slice(), parts: parts.slice() };
         return;
       }
       if (n === 3 || (best && algs.length >= best.algs.length)) return;
       for (var a = 0; a < 4; a++) for (var k = 0; k < set.length; k++) {
         var mv = AU[a].concat(set[k].moves), c2 = c;
         mv.forEach(function (m) { c2 = X.applyMove(c2, fromHold(m, hold)); });
-        go(c2, seq.concat(mv), n + 1, algs.concat(set[k].name));
+        go(c2, seq.concat(mv), n + 1, algs.concat(set[k].name), parts.concat([{ auf: AU[a], alg: set[k].moves, name: set[k].name }]));
       }
     }
-    go(col, [], 0, []);
+    go(col, [], 0, [], []);
     if (!best) throw new Error('最後の段が見つからない');
     return best;
   }
@@ -393,5 +393,44 @@
     return { steps: steps, solved: X.solved().join('') === col.join('') };
   }
 
-  root.CFOP = { solve: solve, chunks: chunks, LL: LL, F2L_LIST: F2L_LIST, simplify: simplify, invSeq: invSeq, upEdgeCount: upEdgeCount, ALG: ALG, F2L_ALGS: F2L_ALGS, mirror: mirror, slotDone: slotDone, f2lDone: f2lDone, SLOT: SLOT, track: track, buildTab: buildTab };
+  // ---- ガイド用：クロスができた状態から、次の1ステップだけ（持ち方 hold から始める）
+  // 返すもの：{kind:'f2l'|'oll1'|'oll2'|'pll1'|'pll2'|'auf', hold, segs:[{names, name}], ...}
+  function nextStep(col, hold) {
+    var nm = function (seq) { return seq.map(function (m) { return M[m].name; }); };
+    var st = track(col);
+    var done = [0, 1, 2, 3].filter(function (i) { return slotDone(i, st); });
+    if (done.length < 4) {
+      var r = nextPairStd(st, hold), out;
+      if (r) {
+        var e = r.ext ? null : F2L_LIST.filter(function (x) { return x.ai === r.ai; })[0];
+        out = { kind: 'f2l', n: done.length + 1, slot: r.slot, hold: r.hold, ext: r.ext, mir: r.mir, caseName: e ? e.name : '', segs: [{ names: nm(r.moves), name: '' }] };
+      } else {
+        r = nextPair(st, hold); var nh = holdFor(hold, r.slot);
+        out = { kind: 'f2l', n: done.length + 1, slot: r.slot, hold: nh, ext: false, mir: nh !== r.slot, caseName: '', std: false,
+          segs: [{ names: nm(simplify(r.moves.map(function (m) { return toHold(m, nh); }))), name: '' }] };
+      }
+      out.corner = ST[CORN[st.c[out.slot]]].c.slice();
+      out.colA = SLOT[out.slot].colA; out.colB = SLOT[out.slot].colB;
+      return out;
+    }
+    var LLS = [
+      ['oll1', ALG.oll1, function (c) { return upEdgesYellow(c); }],
+      ['oll2', ALG.oll2, function (c) { return upAllYellow(c); }],
+      ['pll1', ALG.pll1, function (c) { return upAllYellow(c) && cornersPermuted(c); }],
+      ['pll2', ALG.pll2, function (c) { return solvedUpToAuf(c) >= 0; }]
+    ];
+    for (var j = 0; j < LLS.length; j++) {
+      var g = LLS[j][2];
+      if (g(col)) continue;
+      var b = lastLayer(col, hold, LLS[j][1], function (c) { return f2lDone(c) && g(c); });
+      var segs = [];
+      b.parts.forEach(function (p) { if (p.auf.length) segs.push({ names: nm(p.auf), name: '', auf: true }); segs.push({ names: nm(p.alg), name: p.name }); });
+      return { kind: LLS[j][0], hold: hold, algs: b.algs, segs: segs };
+    }
+    var t = solvedUpToAuf(col);
+    if (t > 0) return { kind: 'auf', hold: hold, segs: [{ names: [['', 'U', 'U2', "U'"][t]], name: '', auf: true }] };
+    return null;
+  }
+
+  root.CFOP = { solve: solve, nextStep: nextStep, chunks: chunks, LL: LL, F2L_LIST: F2L_LIST, simplify: simplify, invSeq: invSeq, upEdgeCount: upEdgeCount, ALG: ALG, F2L_ALGS: F2L_ALGS, mirror: mirror, slotDone: slotDone, f2lDone: f2lDone, SLOT: SLOT, track: track, buildTab: buildTab };
 })(typeof window !== 'undefined' ? window : globalThis);
