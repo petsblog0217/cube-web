@@ -151,7 +151,8 @@ function renderGuide(){const box=$('guide');box.hidden=!guideOn;if(!guideOn)retu
  if(isSolved(state)&&!scrambled&&!log.length){$('gStep').textContent='ガイド';$('gTitle').textContent='シャッフルして始めます';
   $('gText').textContent='シャッフル（または練習）で崩すと、動画の7ステップに沿って、次に回す手を矢印で出します。黄色を上にして持つ解き方です。';
   $('gSeg').textContent='';$('gChips').innerHTML='';$('gHold').innerHTML='';$('gButtons').hidden=true;faceLabels(null);return;}
- $('gStep').textContent=G.step>=8?'完成':`ステップ${G.step}/7`;$('gTitle').textContent=G.title;
+ $('gStep').textContent=G.step>=8?'完成':`ステップ${G.step}/7`;
+ const gm=$('gMode');gm.hidden=G.step!==1||!!auto;if(!gm.hidden){const cm=crossMode();gm.innerHTML='作り方：'+[['one','1本ずつ'],['all','まとめて最短']].map(([v,n])=>`<button type="button" data-cm="${v}" class="${v===cm?'on':''}">${n}</button>`).join('');}$('gTitle').textContent=G.title;
  const cur=G.steps[gi];
  $('gButtons').hidden=!cur||!!auto;
  if(!cur){$('gText').textContent=G.text;$('gSeg').textContent='';$('gChips').innerHTML='';$('gHold').innerHTML='';faceLabels(null);return;}
@@ -177,6 +178,10 @@ function guideChips(a,b){const it=[];
  const hs=it.filter(o=>o.hold),ms=it.filter(o=>!o.hold);let k=0;
  return hs.map(chip).join('')+window.CFOP.chunks(ms.map(o=>o.t)).map(c=>{const part=ms.slice(k,k+c.n);k+=c.n;
   return c.name?`<span class="cgrp"><span class="crow">${part.map(chip).join('')}</span><span class="cname">${c.name}</span></span>`:part.map(chip).join('');}).join('');}
+function crossMode(){try{return localStorage.getItem('cube-crossmode')==='all'?'all':'one';}catch(_){return 'one';}}
+C.setCrossMode(crossMode());
+$('gMode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||busy())return;try{localStorage.setItem('cube-crossmode',b.dataset.cm);}catch(_){}
+ C.setCrossMode(b.dataset.cm);guideDirty=true;onIdle();});
 function toggleGuide(){if(!guideOn&&cross)crossQuit();if(!guideOn&&cf)cfQuit();guideOn=!guideOn;guideDirty=true;if(!guideOn&&auto)stopAuto();save();if(!busy())onIdle();renderGuide();if(!guideOn){arrowGrp.visible=false;markTarget(null);if(!cross&&!cf)faceLabels(null);}}
 function guideOne(){if(busy()||!G||!G.steps[gi])return;const c=G.steps[gi];if(c.hold){alignTo(c.k);return;}doMove(c.model,{dur:200});}
 function guideAll(){if(busy()||!G||!G.steps[gi])return;let end=gi;if(G.steps[end].hold)end++;while(end+1<G.steps.length&&!G.steps[end+1].hold)end++;

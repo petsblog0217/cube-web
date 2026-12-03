@@ -56,12 +56,6 @@ const MID_EDGES=[[1,0,1],[1,0,-1],[-1,0,-1],[-1,0,1]];
 const TOP_EDGES=SIDES.map(d=>[d[0],1,d[2]]);
 const TOP_CORNERS=[[1,1,1],[1,1,-1],[-1,1,-1],[-1,1,1]];
 const countSolved=(s,ps)=>ps.filter(p=>pieceSolved(s,p)).length;
-function whiteEdgeStatus(s){ // 白エッジ4つ：黄色の周りに白が上向き(daisy) / 下で完成(cross)
- let daisy=0,cross=0;
- for(const t of s){if(t.c!=='W')continue;const isEdge=t.p.filter(v=>v===0).length===1;if(!isEdge)continue;
-  if(t.p[1]===1&&t.n[1]===1)daisy++;
-  else if(t.p[1]===-1&&t.n[1]===-1&&pieceSolved(s,t.p))cross++;}
- return {daisy,cross};}
 const crossDone=s=>countSolved(s,BOTTOM_EDGES)===4;
 const firstLayerDone=s=>crossDone(s)&&countSolved(s,BOTTOM_CORNERS)===4;
 const f2lDone=s=>firstLayerDone(s)&&countSolved(s,MID_EDGES)===4;
@@ -97,6 +91,10 @@ const preU=u=>[[],["U"],["U2"],["U'"]][u];
 function rotY(p,k){let v=p;for(let i=0;i<k;i++)v=rot(v,1,1);return v;}
 function ySt(s,k){for(let i=0;i<k;i++)s=apply(s,'y');return s;}
 
+// 白の十字の作り方：'one'＝1本ずつ（できた所は崩さない）／'all'＝4本まとめて最短。画面の切り替えで変える
+let CROSS_MODE='one';const setCrossMode=m=>{CROSS_MODE=m==='all'?'all':'one';};
+const xc=()=>G.CrossCore||(typeof require==='function'?(require('./cross.js'),globalThis.CrossCore):null);
+const toCol=s=>xc().stickers.map(st=>s.find(t=>t.p.join()===st.c.join()&&t.n.join()===st.n.join()).c);
 // 1つの段（持ち方 k, 手の並び, 名前）
 const seg=(k,moves,label,say,holdSay)=>({k:k==null?null:((k%4)+4)%4,moves,label,say,holdSay});
 const NJ=c=>NAMEJ[c];
@@ -106,26 +104,16 @@ const stuck=n=>({step:n,stuck:true,title:'手順が見つかりません',text:'
 // ---- ステップの判断。s0 は「持ち方0」で見た状態。返すのは {step,title,text,segs}
 function plan(s0){
  if(isSolved(s0))return {step:8,title:'完成',text:'6面そろっています。',segs:[]};
- // ステップ1：白の十字
+ // ステップ1：白の十字（白を下にしたまま直接作る。1本ずつ／まとめて最短。計算は cross.js）
  if(!crossDone(s0)){
-  const st=whiteEdgeStatus(s0);
-  const allPlaced=st.daisy+st.cross===4&&st.daisy>=1;
-  if(allPlaced){ // 上を回して、白エッジの側面とセンターの色を合わせて180度
-   for(const k of ORDER)for(let u=0;u<4;u++){const s=ySt(applyAll(s0,preU(u)),k);
-    const side=colorAt(s,[0,1,1],[0,0,1]);const top=colorAt(s,[0,1,1],[0,1,0]);
-    if(top==='W'&&side===centerColor(s,[0,0,1])){
-     const c=NJ(centerColor(s,[0,0,1]));
-     const segs=[];if(u)segs.push(seg(null,preU(u),'U で色を合わせる',`黄色のまわりに白エッジが${st.daisy}つ集まっています。U を回して、白エッジの側面の色（${c}）を${c}のセンターに合わせます。`));
-     segs.push(seg(k,['F2'],'F2 で下へ入れる',`色がそろった${c}の面を手前にして F2 を回すと、白エッジが下に入ります。`,`${c}の面を手前にして持ちます。`));
-     return {step:1,title:'白の十字（下へ入れる）',text:segs[0].say,segs,target:trackTarget(s0,k,preU(u),['F2'])};}}
-  }
-  // 黄色の周りに白エッジを集める（そろっている所を崩さない）
-  const best=searchDaisy(s0);
-  if(best){const segs=[];const holdSay='光っている白エッジが手前の面に来るように持ちます。';
-   if(best.pre.length)segs.push(seg(best.k,best.pre,'U で集まった白をよける','先に U を回して、すでに集まった白エッジをよけます。',holdSay));
-   segs.push(seg(best.k,best.main,best.label,best.text,holdSay));
-   return {step:1,title:`白の十字（黄色のまわりに白エッジを集める ${st.daisy}/4）`,text:best.text,segs,target:trackTarget(s0,best.k,best.pre,best.main)};}
-  return stuck(1);
+  const X=xc();const col=toCol(s0);const k=ORDER[0];
+  const nm=path=>path.map(m=>X.MOVES[X.renameForFront(m,k)].name);
+  if(CROSS_MODE==='all'){const r=X.solutions(col,1,k);const path=r.list[0];if(!path)return stuck(1);
+   return {step:1,title:'白の十字（まとめて最短）',text:`白の十字を最短の${path.length}手で作ります。同じ手数なら回しやすい手順です。`,segs:[seg(k,nm(path),'白の十字')]};}
+  const r=X.oneEdge(col,k);if(!r)return stuck(1);
+  const si=X.edgeStickers[r.edge],c=NJ(col[X.partner[si]]),done=[0,1,2,3].filter(j=>X.crossPos(col)[j]===X.GOAL[j]).length;
+  return {step:1,title:`白の十字（1本ずつ ${done}/4）`,text:`光っている白エッジ（白・${c}）を、白が下を向くように${c}のセンターの下へ入れます。入っている白エッジは崩しません。`,
+   segs:[seg(k,nm(r.path),`白・${c}を入れる`)],target:X.stickers[si].c.slice()};
  }
  // ステップ2：白のコーナー（動画の順：上の段の白コーナーを選ぶ → その2色のセンターが見えるように持つ → 上を回して2色の間の上へ → 白の向きで右回り／左回り）
  if(!firstLayerDone(s0)){
@@ -224,48 +212,6 @@ function plan(s0){
   return {step:7,title:'黄色エッジの側面',text,segs};
  }
 }
-// 白エッジを黄色の周りへ。1〜3手を全部試して、白の上向きが増え、すでに上向き・完成の白を崩さないものを選ぶ
-// strict：下で完成した白も崩さない／relaxed：黄色の周りに集まる数が増えればよい（動画は全部いったん上に集める）
-function daisyOk(s,before){const st=whiteEdgeStatus(s);return st.daisy>before.daisy&&st.cross<=before.cross;} // 集める段階では、下へ入る白は増やさない
-function searchDaisy(s0){
- const before=whiteEdgeStatus(s0);
- {
-  let best=null;
-  const consider=(pre,main,s,k)=>{if(!daisyOk(s,before))return;const len=pre.length+main.length+(k===ORDER[0]?0:2);if(!best||len<best.len)best={pre,main,k,len};};
-  // 手前の面を1回（動画：真ん中の段なら上へ、下で白が下向きなら180度）
-  for(const k of ORDER){const sk=ySt(s0,k);
-   for(let u=0;u<4;u++){const su=applyAll(sk,preU(u));
-    for(const m1 of ["F","F'","F2"])consider(preU(u),[m1],apply(su,m1),k);}}
-  if(best){best.text=daisyText(best);best.label='白エッジを上げる';return best;}
-  // 手前の面で真ん中の段へ動かしてから、横の面で上げる
-  for(const k of ORDER){const sk=ySt(s0,k);
-   for(let u=0;u<4;u++){const su=applyAll(sk,preU(u));
-    for(const m1 of ["F","F'"]){const s1=apply(su,m1);
-     for(let u2=0;u2<4;u2++){const s2=applyAll(s1,preU(u2));
-      for(const m2 of ["R","R'","L","L'"])consider(preU(u),[m1].concat(preU(u2),[m2]),apply(s2,m2),k);}}}}
-  if(best){best.text='白エッジが横を向いています。F で真ん中の段へ動かし、そろった白をよけてから上へ上げます。';best.label='白エッジを上げる';return best;}
- }
- // 予備：5手までを全部探す
- const MV=["U","U'","U2","R","R'","R2","L","L'","L2","F","F'","F2","B","B'","B2"];
- let found=null;
- const dfs=(s,path,depth)=>{if(found)return;if(path.length&&daisyOk(s,before)){found=path.slice();return;}if(depth===0)return;
-  for(const m of MV){if(path.length&&path[path.length-1][0]===m[0])continue;path.push(m);dfs(apply(s,m),path,depth-1);path.pop();if(found)return;}};
- for(let d=1;d<=5&&!found;d++)dfs(s0,[],d);
- if(found)return {pre:[],main:found,k:ORDER[0],len:found.length,text:'白エッジを黄色の周りに上げます。',label:'白エッジを上げる'};
- return null;
-}
-function trackTarget(s0,k,pre,main){const a=ySt(s0,k),b=applyAll(a,pre.concat(main));
- const isEdge=p=>p.filter(v=>v===0).length===1;
- for(let i=0;i<a.length;i++){if(a[i].c!=='W'||!isEdge(a[i].p))continue;
-  const was=a[i].p[1]===1&&a[i].n[1]===1,now=b[i].p[1]===1&&b[i].n[1]===1,down=b[i].p[1]===-1&&b[i].n[1]===-1;
-  if((!was&&now)||(was&&down))return s0[i].p;}
- return null;}
-function daisyText(best){
- const m=best.main[0];
- if(m==='F2')return '白エッジが下の面にあります。その面を手前にして F2 を回すと、黄色の隣に上がります。';
- return '白エッジが真ん中の段にあります。その面を回して上げると、黄色の隣にそろいます。';
-}
-
 // 画面のキューブの状態 → ガイド（画面のキューブの手に直したもの付き）
 function guide(state,prefK){
  const p0=(prefK>=0&&prefK<4)?prefK:0;ORDER=[p0,(p0+1)%4,(p0+2)%4,(p0+3)%4];
@@ -295,6 +241,6 @@ function autoSolve(state,untilStep,limit){limit=limit||600;const out=[];let s=st
 function scrambleSeq(rand,n){rand=rand||Math.random;n=n||22;const faces=['U','D','R','L','F','B'];const axis={U:1,D:1,R:0,L:0,F:2,B:2};let prev=null,seq=[];
  while(seq.length<n){const f=faces[Math.floor(rand()*6)];if(prev&&axis[f]===axis[prev])continue;seq.push(f+['',"'",'2'][Math.floor(rand()*3)]);prev=f;}return seq;}
 
-const API={_t:{crossDone,firstLayerDone,f2lDone,pieceSolved,countSolved,centerColor},COLORS,NAMEJ,solved,DEF,rot,parse,moveInfo,inLayer,apply,applyAll,inv,invSeq,isSolved,NAME,ALG,wordOf,short,guide,plan,frames,toFrame,frameMoveToModel,autoSolve,scrambleSeq,FACE_N};
+const API={setCrossMode,_t:{crossDone,firstLayerDone,f2lDone,pieceSolved,countSolved,centerColor},COLORS,NAMEJ,solved,DEF,rot,parse,moveInfo,inLayer,apply,applyAll,inv,invSeq,isSolved,NAME,ALG,wordOf,short,guide,plan,frames,toFrame,frameMoveToModel,autoSolve,scrambleSeq,FACE_N};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;else G.Cube=API;
 })(typeof window!=='undefined'?window:globalThis);

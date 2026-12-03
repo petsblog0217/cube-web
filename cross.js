@@ -174,6 +174,49 @@
     return { length: DIST[enc(start)], total: total, list: res };
   }
 
+  // 白エッジを1本ずつ入れる（ガイドの「1本ずつ」）。入っている白エッジは崩さずに、もう1本を最短で入れる。
+  // どの1本にするかは、いちばん手数が少ないもの（同じなら回しやすいもの）。返すのは {slot, edge, path}
+  var ONEK = null;
+  function oneEdgeTables() {
+    if (ONEK) return ONEK;
+    ONEK = GOAL.map(function (g) {
+      var d = new Array(24).fill(-1), q = [g]; d[g] = 0;
+      for (var h = 0; h < q.length; h++) for (var m = 0; m < 18; m++) { var n = ePerm[m][q[h]]; if (d[n] < 0) { d[n] = d[q[h]] + 1; q.push(n); } }
+      return d;
+    });
+    return ONEK;
+  }
+  function oneEdge(col, front) {
+    var T = oneEdgeTables(), p = crossPos(col);
+    var done = [0, 1, 2, 3].filter(function (k) { return p[k] === GOAL[k]; });
+    if (done.length === 4) return null;
+    var best = null;
+    [0, 1, 2, 3].forEach(function (t) {
+      if (p[t] === GOAL[t]) return;
+      var S = done.concat([t]), sols = [], path = [];
+      var hOf = function (pos) { var v = 0; for (var i = 0; i < S.length; i++) v = Math.max(v, T[S[i]][pos[i]]); return v; };
+      var start = S.map(function (k) { return p[k]; });
+      function dfs(pos, g, bound, last) {
+        var h = hOf(pos);
+        if (h === 0) { if (sols.length < 3000) sols.push(path.slice()); return; }
+        if (g + h > bound) return;
+        for (var m = 0; m < 18; m++) {
+          var f = MOVES[m].face;
+          if (last >= 0) { var lf = MOVES[last].face; if (f === lf) continue; if (OPP[f] === lf && FORDER[f] < FORDER[lf]) continue; }
+          var pm = ePerm[m];
+          path.push(m); dfs(pos.map(function (e) { return pm[e]; }), g + 1, bound, m); path.pop();
+          if (sols.length >= 3000) return;
+        }
+      }
+      for (var bound = hOf(start); bound <= 12 && !sols.length; bound++) dfs(start, 0, bound, -1);
+      sols.forEach(function (sp) {
+        var h = hardness(sp, front);
+        if (!best || sp.length < best.path.length || (sp.length === best.path.length && h < best.h)) best = { slot: t, edge: p[t], path: sp, h: h };
+      });
+    });
+    return best;
+  }
+
   function scramble(len, rnd) {
     rnd = rnd || Math.random; len = len || 20;
     var out = [];
@@ -199,7 +242,7 @@
     stickers: stickers, MOVES: MOVES, MOVE_BY_NAME: MOVE_BY_NAME, solved: solved,
     applyMove: applyMove, applyMoves: applyMoves, inverse: inverse, rotateY: rotateY,
     crossPos: crossPos, crossDist: crossDist, isCrossSolved: isCrossSolved, needsOnlyD: needsOnlyD,
-    pieceHints: pieceHints, solutions: solutions, hardness: hardness, scramble: scramble, renameForFront: renameForFront,
+    pieceHints: pieceHints, solutions: solutions, oneEdge: oneEdge, GOAL: GOAL, hardness: hardness, scramble: scramble, renameForFront: renameForFront,
     edgeStickers: edgeStickers, partner: partner, centerOf: centerOf, DIST: DIST
   };
 })(typeof window !== 'undefined' ? window : globalThis);
