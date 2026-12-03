@@ -102,7 +102,7 @@ function plan(s0){
  if(lk&&LOOK[lk]===1){const L=ll1();const kind=lk;const k1=ORDER[0];const q=L.find(ySt(s0,k1),kind);if(!q)return stuck(kind==='oll'?3:4);
   const segs=[];if(q.auf)segs.push(seg(k1,[q.auf],'U で向きを合わせる'));segs.push(seg(k1,q.e.names,q.e.name));
   const hint=q.e.hint?`見分け方：${q.e.hint}。`:'';
-  return kind==='oll'?{step:3,goal:'黄色の面',title:`OLL（1回で）：${q.e.name}`,text:`「${q.e.name}」の形。${hint}`+(q.auf?'先に U で向きを合わせてから回します。':''),segs}
+  return kind==='oll'?{step:3,goal:'黄色の面',title:q.e.name.replace(/^OLL /,'OLL（1回で）：'),text:`「${q.e.name}」の形。${hint}`+(q.auf?'先に U で向きを合わせてから回します。':''),segs}
    :{step:4,goal:'6面そろう',title:`PLL（1回で）：${q.e.name}`,text:`「${q.e.name}」の形。${hint}`+(q.auf?'先に U で向きを合わせてから回します。':''),segs};}
  if(r.kind==='auf')return {step:4,goal:'6面そろう',title:'最後の仕上げ',text:'U を回すと6面そろいます。',segs:r.segs.map(x=>seg(k,x.names,'U でそろえる'))};
  const KIND={oll1:[3,'OLL 1（黄色の十字）','黄色の十字'],oll2:[3,'OLL 2（黄色の面）','黄色の面'],pll1:[4,'PLL 1（角）','角がそろう'],pll2:[4,'PLL 2（辺）','6面そろう']}[r.kind];
