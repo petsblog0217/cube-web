@@ -146,7 +146,7 @@ function viewChanged(){if(!guideOn||!G||busy())return;advanceHolds();const exp=G
 function holdHtml(k,ok){const fr=G.frames[k==null?0:k];
  const what=k==null?`${dotc(colorOfNormal(fr.u))}が上（手前はどの面でも）`:`${dotc(colorOfNormal(fr.u))}が上・${dotc(colorOfNormal(fr.f))}が手前`;
  return `<span>持ち方：${what}</span>`+(ok?'<span class="okmark">今の向きでOK</span>':`<button type="button" class="link" id="gAlign">この向きにする</button>`);}
-function renderGuide(){const box=$('guide');box.hidden=!guideOn;$('nGuide').classList.toggle('on',guideOn);if(!guideOn)return;
+function renderGuide(){const box=$('guide');box.hidden=!guideOn;if(!guideOn)return;
  if(!G)return; // 計算し直すのは onIdle（回し終わって止まったとき）だけ
  if(isSolved(state)&&!scrambled&&!log.length){$('gStep').textContent='ガイド';$('gTitle').textContent='シャッフルして始めます';
   $('gText').textContent='シャッフル（または練習）で崩すと、動画の7ステップに沿って、次に回す手を矢印で出します。黄色を上にして持つ解き方です。';
@@ -503,8 +503,7 @@ $('drawerBg').addEventListener('click',e=>{if(e.target===$('drawerBg')){closeDra
 $('nCross').onclick=()=>cross?crossQuit():crossNew();
 $('scramble').onclick=scramble;$('undo').onclick=undo;$('redo').onclick=redoMove;
 $('gFull').onclick=startAuto;$('autoStop').onclick=stopAuto;$('autoPause').onclick=()=>{if(!auto)return;auto.paused=!auto.paused;$('autoPause').textContent=auto.paused?'つづける':'一時停止';if(!auto.paused)autoStep();};$('autoSpeed').onclick=()=>{if(!auto)return;auto.fast=!auto.fast;$('autoSpeed').textContent=auto.fast?'ゆっくり':'はやく';};
-// メニューのガイドは押したら必ず出す（消すのはガイド欄の「閉じる」だけ。出ている扱いで見えないときに押して消えてしまわないように）
-$('nGuide').onclick=()=>{closeSheet();if(guideOn){guideDirty=true;if(!busy())onIdle();renderGuide();$('guide').hidden=false;}else toggleGuide();};$('gClose').onclick=toggleGuide;$('gOpen').onclick=()=>{if(!guideOn)toggleGuide();};$('gOne').onclick=guideOne;$('gAll').onclick=guideAll;
+$('gClose').onclick=toggleGuide;$('gOpen').onclick=()=>{if(!guideOn)toggleGuide();};$('gOne').onclick=guideOne;$('gAll').onclick=guideAll;
 $('nAlg').onclick=openAlg;$('nPractice').onclick=openPractice;$('nTime').onclick=openTime;
 $('demoUndo').onclick=()=>endDemo(false);$('demoKeep').onclick=()=>endDemo(true);
 $('reset-view').onclick=()=>{animateView(baseQ.clone(),{...DEF_VIEW});setTimeout(viewChanged,reduce?0:470);};
